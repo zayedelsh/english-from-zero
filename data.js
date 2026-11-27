@@ -21,7 +21,8 @@ const LETTERS = [
   ],
   "s2": "إيه طويلة (ay)",
   "w2": "cake",
-  "w2ar": "كيكة"
+  "w2ar": "كيكة",
+  "ns": false
  },
  {
   "id": "b",
@@ -44,7 +45,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": true
  },
  {
   "id": "c",
@@ -64,7 +66,8 @@ const LETTERS = [
   ],
   "s2": "س (s)",
   "w2": "city",
-  "w2ar": "مدينة"
+  "w2ar": "مدينة",
+  "ns": false
  },
  {
   "id": "d",
@@ -86,7 +89,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": true
  },
  {
   "id": "e",
@@ -110,7 +114,8 @@ const LETTERS = [
   ],
   "s2": "إي طويلة (ee)",
   "w2": "see",
-  "w2ar": "يشوف"
+  "w2ar": "يشوف",
+  "ns": false
  },
  {
   "id": "f",
@@ -133,7 +138,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "g",
@@ -154,7 +160,8 @@ const LETTERS = [
   ],
   "s2": "G قبل e أو i أو y ممكن تبقى ج، زي giraffe",
   "w2": "giraffe",
-  "w2ar": "زرافة"
+  "w2ar": "زرافة",
+  "ns": true
  },
  {
   "id": "h",
@@ -177,7 +184,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "i",
@@ -200,7 +208,8 @@ const LETTERS = [
   ],
   "s2": "آي (eye)",
   "w2": "ice",
-  "w2ar": "تلج"
+  "w2ar": "تلج",
+  "ns": false
  },
  {
   "id": "j",
@@ -221,7 +230,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": true
  },
  {
   "id": "k",
@@ -245,7 +255,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "l",
@@ -265,7 +276,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "m",
@@ -287,7 +299,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "n",
@@ -308,7 +321,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "o",
@@ -328,7 +342,8 @@ const LETTERS = [
   ],
   "s2": "أو طويلة (oh)",
   "w2": "go",
-  "w2ar": "يذهب"
+  "w2ar": "يذهب",
+  "ns": false
  },
  {
   "id": "p",
@@ -350,7 +365,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": true
  },
  {
   "id": "q",
@@ -372,7 +388,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "r",
@@ -395,7 +412,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "s",
@@ -415,7 +433,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "t",
@@ -437,7 +456,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "u",
@@ -458,7 +478,8 @@ const LETTERS = [
   ],
   "s2": "يو (yoo)",
   "w2": "music",
-  "w2ar": "موسيقى"
+  "w2ar": "موسيقى",
+  "ns": false
  },
  {
   "id": "v",
@@ -478,7 +499,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "w",
@@ -498,7 +520,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "x",
@@ -520,7 +543,8 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  },
  {
   "id": "y",
@@ -543,7 +567,8 @@ const LETTERS = [
   ],
   "s2": "إي (ee)",
   "w2": "happy",
-  "w2ar": "مبسوط"
+  "w2ar": "مبسوط",
+  "ns": false
  },
  {
   "id": "z",
@@ -567,6 +592,7 @@ const LETTERS = [
   ],
   "s2": null,
   "w2": null,
-  "w2ar": null
+  "w2ar": null,
+  "ns": false
  }
 ];

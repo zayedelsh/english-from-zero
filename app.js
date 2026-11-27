@@ -257,6 +257,7 @@ function viewLetter(app, id) {
       <button class="btn ghost" id="playShort" type="button">🔉 الصوت بس</button>
     </div>
     <p class="hint">دوس على الحرف الكبير يقلب بين الكابيتال والسمول.</p>
+    ${l.ns ? `<p class="hint note">الصوت ده بيتسمع أحسن جوه الكلمة: <span class="en">${esc(l.word)}</span> = ${esc(l.wordAr)} ${spk(l.id + '_s', 'اسمع الاسم والكلمة')}</p>` : ''}
   </section>
 
   <section class="card">

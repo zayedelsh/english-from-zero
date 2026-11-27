@@ -187,6 +187,8 @@ FIX = {
  'z': dict(ipa='/z/', sound='زززز', name='زي'),
 }
 
+NO_SOUND = {'b','d','g','j','p'}   # no clean isolated sound: name + word instead
+
 CHEER = ['برافو عليك!', 'تحفة!', 'إنت شاطر!', 'كمل كده!', 'جميل أوي!']
 
 def clips_for(i, e):
@@ -205,15 +207,16 @@ def clips_for(i, e):
     q1 = [('ar', f"إيه صوت الحرف {e['name']}؟")]
     q2 = [('ar', f"كلمة {e['wordAr']} بتبدأ بحرف إيه؟")]
     q3 = [('ar', "اسمع الصوت ده واختار الحرف الصح.")]
+    ns = e['id'] in NO_SOUND
     out = {
         e['id']: full,
         e['id'] + '_m': mouth,
         e['id'] + '_h': [('ar', f"صوته {e['sound']}.")],
-        e['id'] + '_s': short,
-        e['id'] + '_p': sound,
+        e['id'] + '_s': [('ar', 'اسمع الاسم والكلمة.')] + [('EN', '')] if ns else short,
+        e['id'] + '_p': [('ENW', '')] if ns else sound,
         e['id'] + '_q1': q1,
         e['id'] + '_q2': q2,
-        e['id'] + '_q3': q3,
+        e['id'] + '_q3': ([('ar', 'اسمع الكلمة دي واختار الحرف اللي بتبدأ بيه.'), ('ENW', '')] if ns else q3),
     }
     if e['id'] == 'x':
         out['x_q2e'] = [('ar', f"كلمة {e['word']} بتنتهي بحرف إيه؟")]
@@ -252,6 +255,7 @@ def main():
             'ipa': e.get('ipa'), 'sound': e['sound'], 'word': e['word'], 'wordAr': e['wordAr'],
             'mouth': e['mouth'], 'pu': STROKES[e['id']][0], 'pl': STROKES[e['id']][1],
             's2': e.get('s2'), 'w2': e.get('w2'), 'w2ar': e.get('w2ar'),
+            'ns': e['id'] in NO_SOUND,
         })
         clips.update(clips_for(i, e))
     clips.update(UI)

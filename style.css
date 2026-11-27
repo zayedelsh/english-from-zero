@@ -248,3 +248,5 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 
 .navrow{direction:ltr}
 .navrow .btn{direction:ltr}
+
+.hint.note{background:#f1f8f6;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
