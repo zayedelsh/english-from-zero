@@ -1,0 +1,9 @@
+<!doctype html><html dir="rtl"><meta charset="utf-8">
+<style>body{margin:0}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;direction:ltr}</style>
+<div class="grid" dir="ltr" id="g"></div>
+<script>
+const g=document.getElementById('g');
+['Aa','Bb','Cc','Dd','Ee','Ff','Gg','Hh'].forEach(t=>{const d=document.createElement('div');d.textContent=t;g.appendChild(d);});
+const rows=[...g.children].map(c=>{const r=c.getBoundingClientRect();return c.textContent+' x='+Math.round(r.x);});
+document.title=rows.join(' | ');
+</script>
