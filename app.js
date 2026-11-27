@@ -300,8 +300,8 @@ function viewLetter(app, id) {
     <div id="quiz"></div>
   </section>
 
-  <div class="btn-row">
-    ${prev ? `<a class="btn ghost small" href="#/letter/${prev.id}">→ ${prev.up}</a>` : ''}
+  <div class="btn-row navrow" dir="ltr">
+    ${prev ? `<a class="btn ghost small" href="#/letter/${prev.id}">← ${prev.up}</a>` : ''}
     ${next ? `<a class="btn small" href="#/letter/${next.id}">${next.up} →</a>` : `<a class="btn small" href="#/review">المراجعة →</a>`}
   </div>`;
 
@@ -564,17 +564,20 @@ function buildQuestions(l) {
     why: 'صوت <span class="en">' + l.up + '</span> هو <b>' + esc(l.sound) + '</b>.'
   });
 
-  // fixed wording so the clip (which asks "which letter does the word start with?") always matches the screen
+  // fixed wording so the clip always matches the screen; X is the one letter whose example ends in it
+  const endsWith = l.id === 'x';
   const pick2 = shuffle([l, ...others(l.id, 2)]);
   qs.push({
-    text: 'كلمة <span class="en">' + esc(l.word) + '</span> (' + esc(l.wordAr) + ') بتبدأ بحرف إيه؟',
-    clip: l.id + '_q2',
+    text: 'كلمة <span class="en">' + esc(l.word) + '</span> (' + esc(l.wordAr) + ') ' + (endsWith ? 'بتنتهي' : 'بتبدأ') + ' بحرف إيه؟',
+    clip: endsWith ? l.id + '_q2e' : l.id + '_q2',
     opts: pick2.map(x => '<span class="ltr"><span class="en">' + x.up + '</span> ' + x.low + '</span>'),
     ans: pick2.indexOf(l),
-    why: 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، وأول حرف فيها <span class="en">' + l.up + '</span> وصوته ' + esc(l.sound) + '.'
+    why: 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، و' + (endsWith ? 'آخر' : 'أول') + ' حرف فيها <span class="en">' + l.up + '</span> وصوته ' + esc(l.sound) + '.'
   });
 
-  const pick = shuffle([l, ...others(l.id, 2)]);
+  const sameSound = new Set([l.sound]);
+  const pickPool = shuffle(LETTERS.filter(x => x.id !== l.id && !sameSound.has(x.sound)));
+  const pick = shuffle([l, ...pickPool.slice(0, 2)]);
   qs.push({
     text: 'اسمع الصوت واختار الحرف الصح.',
     clip: l.id + '_p',

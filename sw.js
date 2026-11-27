@@ -1,14 +1,17 @@
 /* إنجليزي من الصفر — offline cache */
-const CACHE = 'efz-v9';
+const CACHE = 'efz-v10';
 const FILES = [
  "app.js",
+ "app.js?v=10",
  "data.js",
+ "data.js?v=10",
  "icon-192.png",
  "icon-512.png",
  "icon.svg",
  "index.html",
  "manifest.webmanifest",
- "style.css"
+ "style.css",
+ "style.css?v=10"
 ];
 
 
