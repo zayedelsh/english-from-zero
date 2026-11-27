@@ -272,7 +272,7 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .wordcard:active{transform:scale(.97)}
 .spk-mini{font-size:14px;opacity:.6}
 .optlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
-.optlist .opt{font-size:20px;font-weight:700;padding:14px}
+.optlist .opt{font-size:20px;font-weight:700;padding:14px;direction:ltr;text-align:center}
 .sent{font-size:22px;font-weight:700;text-align:center;margin:12px 0;direction:ltr}
 .dictinput{width:100%;font-size:22px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);margin-top:10px;text-align:center}
 .wordcard.off{cursor:default;opacity:.92}
