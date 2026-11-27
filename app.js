@@ -138,7 +138,8 @@ function others(id, n) {
   }
   return out;
 }
-const spk = (clip, label) => `<button class="spk" type="button" data-clip="${clip}" aria-label="${label || 'اسمع'}">🔊</button>`;
+const hasClip = id => (typeof AUDIO_IDS === 'undefined') ? true : AUDIO_IDS.indexOf(id) >= 0;
+const spk = (clip, label) => hasClip(clip) ? `<button class="spk" type="button" data-clip="${clip}" aria-label="${label || 'اسمع'}">🔊</button>` : '';
 
 function markDone(id) {
   if (S.done[id]) return;
@@ -174,7 +175,7 @@ function nextLesson() {
 }
 const s1text = id => (typeof S1_TEXT !== 'undefined' && S1_TEXT[id]) || '';
 const wordClip = w => 'w_' + w;
-const sentClip = s => 's_' + s.toLowerCase().replace('.', '').split(/\s+/).join('_').slice(0, 40);
+const sentClip = s => 's_' + s.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).join('_').slice(0, 40);
 
 function viewReading(app) {
   app.innerHTML = `
@@ -229,15 +230,15 @@ function viewLesson(app, n) {
         <div class="btn-row"><button class="btn" id="go" type="button">يلا نبدأ</button></div>
       </section>`, 1);
     $('#go').onclick = () => { fx('tap'); next(); };
-    playClip(p + '_goal');
+    if (hasClip(p + '_goal')) playClip(p + '_goal');
   }
 
   function sound() {
     app.innerHTML = shell(`
       <section class="card">
         <div class="spread"><b>الصوت</b>${spk(p + '_snd', 'اسمع الشرح')}</div>
-        <p>${esc(s1text(p + '_snd'))}</p>
-        <p class="muted">${esc(s1text(p + '_mouth'))}</p>
+        ${s1text(p + '_snd') ? `<p>${esc(s1text(p + '_snd'))}</p>` : ''}
+        ${s1text(p + '_mouth') ? `<p class="muted">${esc(s1text(p + '_mouth'))}</p>` : ''}
         <div class="btn-row">
           ${spk(p + '_mouth', 'اسمع تاني')}
           <button class="btn" id="go" type="button">فهمت، كمّل</button>
@@ -252,7 +253,9 @@ function viewLesson(app, n) {
         <div class="spread"><b>الكلمات</b>${spk(p + '_d1', 'اسمع الشرح')}</div>
         <p class="muted">دوس على أي كلمة تسمعها، وبعدها قولها معايا.</p>
         <div class="wordgrid" dir="ltr">
-          ${l.words.map(w => `<button class="wordcard" type="button" data-clip="${wordClip(w)}"><span class="en">${esc(w)}</span><span class="spk-mini">🔊</span></button>`).join('')}
+          ${l.words.map(w => hasClip(wordClip(w))
+            ? `<button class="wordcard" type="button" data-clip="${wordClip(w)}"><span class="en">${esc(w)}</span><span class="spk-mini">🔊</span></button>`
+            : `<span class="wordcard off"><span class="en">${esc(w)}</span></span>`).join('')}
         </div>
         <div class="btn-row"><button class="btn" id="go" type="button">كمّل</button></div>
       </section>`, 3);
@@ -260,10 +263,17 @@ function viewLesson(app, n) {
   }
 
   function endingDrill() {
-    const target = l.words[l.words.length - 1];
-    const same = l.words.filter(w => w !== target && w.slice(-2) === target.slice(-2));
-    const pick = same.length ? same[0] : l.words[0];
-    const others = ['cat', 'pen', 'pig', 'dog', 'sun', 'box'].filter(w => !l.words.includes(w)).slice(0, 2);
+    const ALLW = Array.from(new Set(STAGE1.flatMap(x => x.words)));
+    const rime = x => x.slice(-2).toLowerCase();
+    const pairs = [];
+    for (const a of l.words) for (const b of l.words) if (a !== b && rime(a) === rime(b)) pairs.push([a, b]);
+    let target, pick;
+    if (pairs.length) { [target, pick] = pairs[Math.floor(Math.random() * pairs.length)]; }
+    else {
+      for (const a of ALLW) { const b = ALLW.find(x => x !== a && rime(x) === rime(a)); if (b) { target = a; pick = b; break; } }
+    }
+    if (!target) { target = 'cat'; pick = 'hat'; }
+    const others = shuffle(ALLW.filter(w => rime(w) !== rime(target) && w !== target && w !== pick)).slice(0, 2);
     const opts = shuffle([pick, ...others]);
     app.innerHTML = shell(`
       <section class="card">
@@ -324,21 +334,38 @@ function viewLesson(app, n) {
   function quiz() {
     const qs = [];
     const w = l.words;
-    // 1-3: pick the word that starts with a given sound/word
+    const ALLW = Array.from(new Set(STAGE1.flatMap(x => x.words)));
+    const rime = x => x.slice(-2).toLowerCase();
+    const first = x => x[0].toLowerCase();
+    const distr = (target, n) => shuffle(ALLW.filter(x => x !== target && first(x) !== first(target))).slice(0, n);
+    // 1-3: hear the word and pick it
     for (let i = 0; i < 3 && i < w.length; i++) {
       const target = w[i];
-      const others = shuffle(STAGE1.flatMap(x => x.words).filter(x => x !== target && x[0] !== target[0])).slice(0, 2);
-      const opts = shuffle([target, ...others]);
+      const opts = shuffle([target, ...distr(target, 2)]);
       qs.push({ ask: 'اسمع الكلمة واختارها', clip: wordClip(target), opts, ans: opts.indexOf(target) });
     }
-    // 4: same ending
-    const t2 = w[0];
-    const same = shuffle(w.filter(x => x !== t2 && x.slice(-2) === t2.slice(-2)))[0] || w[1] || w[0];
-    const o4 = shuffle([same, 'dog', 'sun'].filter(x => !w.includes(x) || x === same)).slice(0, 3);
-    qs.push({ ask: 'اختار الكلمة اللي بتنتهي بنفس الصوت', clip: wordClip(t2), opts: o4, ans: o4.indexOf(same) });
-    // 5: read the sentence
+    // 4: same ending sound
+    const pairs = [];
+    for (const a of w) for (const b of w) if (a !== b && rime(a) === rime(b)) pairs.push([a, b]);
+    if (pairs.length) {
+      const [t2, same] = pairs[Math.floor(Math.random() * pairs.length)];
+      const pool = ALLW.filter(x => x !== t2 && x !== same && rime(x) !== rime(t2));
+      const o4 = shuffle([same, ...shuffle(pool).slice(0, 2)]);
+      qs.push({ ask: 'اختار الكلمة اللي بتنتهي بنفس الصوت', clip: wordClip(t2), show: t2, opts: o4, ans: o4.indexOf(same) });
+    }
+    // 5: gap fill in the lesson sentence
     const s = l.sents[0];
-    qs.push({ ask: 'اسمع الجملة واختار الكلمة الناقصة', clip: sentClip(s), opts: shuffle([w[0], ...['dog', 'sun'].filter(x => x !== w[0])]), ans: 0, note: s });
+    const sw = s.replace(/[.?!,]/g, '').trim().split(/\s+/);
+    let k = 0;
+    const STOP = ['the', 'a', 'an', 'my', 'i', 'is', 'it', 'and'];
+    const cand = sw.map((x, j) => j).filter(j => STOP.indexOf(sw[j].toLowerCase()) < 0);
+    const pool = cand.length ? cand : sw.map((x, j) => j);
+    k = pool[0];
+    for (const j of pool) if (sw[j].length > sw[k].length) k = j;
+    const miss = sw[k];
+    const blank = sw.map((x, j) => j === k ? '____' : x).join(' ') + '.';
+    const o5 = shuffle([miss, ...distr(miss, 2)]);
+    qs.push({ ask: 'اسمع الجملة، واختار الكلمة الناقصة', clip: sentClip(s), blank, opts: o5, ans: o5.indexOf(miss) });
 
     let i = 0;
     const step2 = () => {
@@ -348,6 +375,8 @@ function viewLesson(app, n) {
         <section class="card">
           <div class="spread"><b>سؤال ${i + 1} من ${qs.length}</b>${spk(q.clip, 'اسمع')}</div>
           <p>${esc(q.ask)}</p>
+          ${q.blank ? `<p class="en sent">${esc(q.blank)}</p>` : ''}
+          ${q.show ? `<div class="row"><b class="en">${esc(q.show)}</b></div>` : ''}
           <div class="optlist" dir="ltr">${q.opts.map((o, k) => `<button class="opt en" type="button" data-k="${k}">${esc(o)}</button>`).join('')}</div>
           <div class="why" id="why"></div>
         </section>`, 6);
