@@ -12,7 +12,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---------------- state ---------------- */
 function fresh() {
-  return { v: 2, xp: 0, done: {}, rev: {}, streak: { n: 0, last: null, best: 0 }, snd: true, today: { d: null, xp: 0 } };
+  return { v: 2, xp: 0, done: {}, rev: {}, read: {}, streak: { n: 0, last: null, best: 0 }, snd: true, today: { d: null, xp: 0 } };
 }
 function load() {
   try {
@@ -160,6 +160,234 @@ function dueNow() {
   return Object.keys(S.rev).filter(id => S.rev[id].due <= now && S.done[id]);
 }
 
+
+/* ---------------- reading course ---------------- */
+const readDone = () => STAGE1.filter(l => S.read[l.n]).length;
+function lessonUnlocked(n) {
+  if (n > S1_RELEASED) return false;
+  if (n === 1) return true;
+  return !!S.read[n - 1];
+}
+function nextLesson() {
+  for (const l of STAGE1) { if (l.n <= S1_RELEASED && !S.read[l.n]) return l.n; }
+  return Math.min(S1_RELEASED, STAGE1.length);
+}
+const s1text = id => (typeof S1_TEXT !== 'undefined' && S1_TEXT[id]) || '';
+const wordClip = w => 'w_' + w;
+const sentClip = s => 's_' + s.toLowerCase().replace('.', '').split(/\s+/).join('_').slice(0, 40);
+
+function viewReading(app) {
+  app.innerHTML = `
+  <a class="backlink" href="#/">→ الرئيسية</a>
+  <div class="spread"><h1>كورس القراءة</h1>${spk('s1_intro', 'اسمع المقدمة')}</div>
+  <p class="muted">المرحلة الأولى: الأصوات القصيرة وأول كلمات إنجليزي.</p>
+  <section class="card">
+    <div class="spread"><h2>المرحلة الأولى</h2><span class="pill">${readDone()} من ${STAGE1.length}</span></div>
+    <div class="lessonlist">
+      ${STAGE1.map(l => {
+        const open = lessonUnlocked(l.n), done = !!S.read[l.n];
+        return `<a class="lrow ${done ? 'done' : ''} ${open ? '' : 'locked'}" ${open ? `href="#/lesson/${l.n}"` : ''}>
+          <span class="lnum">${done ? '✓' : l.n}</span>
+          <span class="ltxt"><b>${esc(l.title)}</b><span class="muted">${l.words.length} كلمات · ${l.sents.length} جمل</span></span>
+          <span class="lgo">${open ? (done ? 'مراجعة' : 'ابدأ') : 'قريب'}</span>
+        </a>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+function viewLesson(app, n) {
+  const l = STAGE1.find(x => x.n === n);
+  if (!l || !lessonUnlocked(n)) { location.hash = '#/reading'; return; }
+  const p = 's1_l' + String(n).padStart(2, '0');
+  let step = 0, right = 0;
+  const totalSteps = 6;
+
+  const shell = (body, sec) => `
+    <a class="backlink" href="#/reading">→ كل الدروس</a>
+    <div class="spread"><h1>الدرس ${n}: ${esc(l.title)}</h1><span class="pill">${sec} من ${totalSteps}</span></div>
+    ${body}`;
+
+  const next = () => { step++; render(); };
+
+  function render() {
+    if (step === 0) return goal();
+    if (step === 1) return sound();
+    if (step === 2) return words();
+    if (step === 3) return endingDrill();
+    if (step === 4) return sentence();
+    if (step === 5) return dictation();
+    return quiz();
+  }
+
+  function goal() {
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>هدف الدرس</b>${spk(p + '_goal', 'اسمع الهدف')}</div>
+        <p>${esc(s1text(p + '_goal'))}</p>
+        <div class="chips" dir="ltr">${l.words.map(w => `<span class="snd-chip en">${esc(w)}</span>`).join('')}</div>
+        <div class="btn-row"><button class="btn" id="go" type="button">يلا نبدأ</button></div>
+      </section>`, 1);
+    $('#go').onclick = () => { fx('tap'); next(); };
+    playClip(p + '_goal');
+  }
+
+  function sound() {
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>الصوت</b>${spk(p + '_snd', 'اسمع الشرح')}</div>
+        <p>${esc(s1text(p + '_snd'))}</p>
+        <p class="muted">${esc(s1text(p + '_mouth'))}</p>
+        <div class="btn-row">
+          ${spk(p + '_mouth', 'اسمع تاني')}
+          <button class="btn" id="go" type="button">فهمت، كمّل</button>
+        </div>
+      </section>`, 2);
+    $('#go').onclick = () => { fx('tap'); next(); };
+  }
+
+  function words() {
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>الكلمات</b>${spk(p + '_d1', 'اسمع الشرح')}</div>
+        <p class="muted">دوس على أي كلمة تسمعها، وبعدها قولها معايا.</p>
+        <div class="wordgrid" dir="ltr">
+          ${l.words.map(w => `<button class="wordcard" type="button" data-clip="${wordClip(w)}"><span class="en">${esc(w)}</span><span class="spk-mini">🔊</span></button>`).join('')}
+        </div>
+        <div class="btn-row"><button class="btn" id="go" type="button">كمّل</button></div>
+      </section>`, 3);
+    $('#go').onclick = () => { fx('tap'); next(); };
+  }
+
+  function endingDrill() {
+    const target = l.words[l.words.length - 1];
+    const same = l.words.filter(w => w !== target && w.slice(-2) === target.slice(-2));
+    const pick = same.length ? same[0] : l.words[0];
+    const others = ['cat', 'pen', 'pig', 'dog', 'sun', 'box'].filter(w => !l.words.includes(w)).slice(0, 2);
+    const opts = shuffle([pick, ...others]);
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>اختار الكلمة اللي بتنتهي بنفس الصوت</b>${spk(p + '_d3', 'اسمع السؤال')}</div>
+        <div class="row">${spk(wordClip(target), 'اسمع الكلمة')}<b class="en">${esc(target)}</b></div>
+        <div class="optlist" dir="ltr">${opts.map(o => `<button class="opt en" type="button" data-w="${esc(o)}">${esc(o)}</button>`).join('')}</div>
+        <div class="why" id="why"></div>
+      </section>`, 4);
+    $$('.opt', app).forEach(b => b.onclick = () => {
+      const ok = b.dataset.w === pick;
+      $$('.opt', app).forEach(x => { x.disabled = true; if (x.dataset.w === pick) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
+      playClip(wordClip(b.dataset.w));
+      const why = $('#why', app);
+      why.className = 'why ' + (ok ? 'ok' : 'no');
+      why.innerHTML = ok ? esc(s1text('s1_praise1')) : esc(s1text('s1_fix2')) + ` <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
+      if (ok) { right++; addXp(10, true); fx('right'); setTimeout(next, 900); }
+      else { fx('wrong'); $('#keep', why).onclick = () => next(); }
+    });
+  }
+
+  function sentence() {
+    const s = l.sents[0];
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>اقرا الجملة</b>${spk(p + '_d5', 'اسمع الشرح')}</div>
+        <p class="en sent">${esc(s)}</p>
+        <div class="btn-row">${spk(sentClip(s), 'اسمع الجملة')}<button class="btn" id="go" type="button">قرأتها</button></div>
+      </section>`, 5);
+    $('#go').onclick = () => { fx('tap'); next(); };
+  }
+
+  function dictation() {
+    const w = l.words[Math.floor(Math.random() * l.words.length)];
+    app.innerHTML = shell(`
+      <section class="card">
+        <div class="spread"><b>إملاء</b>${spk('s1_dict', 'اسمع الشرح')}</div>
+        <div class="row">${spk(wordClip(w), 'اسمع الكلمة')}<span class="muted">اسمع الكلمة واكتبها</span></div>
+        <input class="dictinput en" id="ans" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="...">
+        <div class="btn-row"><button class="btn" id="check" type="button">صحّح</button></div>
+        <div class="why" id="why"></div>
+      </section>`, 6);
+    const check = () => {
+      const v = ($('#ans').value || '').trim().toLowerCase();
+      const ok = v === w;
+      const why = $('#why');
+      why.className = 'why ' + (ok ? 'ok' : 'no');
+      why.innerHTML = ok
+        ? esc(s1text('s1_praise2')) + ' <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>'
+        : `${esc(s1text('s1_fix1'))} <b class="en">${esc(w)}</b> <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
+      if (ok) { right++; addXp(10, true); fx('right'); }
+      else fx('wrong');
+      $('#keep', why).onclick = () => next();
+    };
+    $('#check').onclick = check;
+    $('#ans').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+  }
+
+  function quiz() {
+    const qs = [];
+    const w = l.words;
+    // 1-3: pick the word that starts with a given sound/word
+    for (let i = 0; i < 3 && i < w.length; i++) {
+      const target = w[i];
+      const others = shuffle(STAGE1.flatMap(x => x.words).filter(x => x !== target && x[0] !== target[0])).slice(0, 2);
+      const opts = shuffle([target, ...others]);
+      qs.push({ ask: 'اسمع الكلمة واختارها', clip: wordClip(target), opts, ans: opts.indexOf(target) });
+    }
+    // 4: same ending
+    const t2 = w[0];
+    const same = shuffle(w.filter(x => x !== t2 && x.slice(-2) === t2.slice(-2)))[0] || w[1] || w[0];
+    const o4 = shuffle([same, 'dog', 'sun'].filter(x => !w.includes(x) || x === same)).slice(0, 3);
+    qs.push({ ask: 'اختار الكلمة اللي بتنتهي بنفس الصوت', clip: wordClip(t2), opts: o4, ans: o4.indexOf(same) });
+    // 5: read the sentence
+    const s = l.sents[0];
+    qs.push({ ask: 'اسمع الجملة واختار الكلمة الناقصة', clip: sentClip(s), opts: shuffle([w[0], ...['dog', 'sun'].filter(x => x !== w[0])]), ans: 0, note: s });
+
+    let i = 0;
+    const step2 = () => {
+      if (i >= qs.length) return doneScreen();
+      const q = qs[i];
+      app.innerHTML = shell(`
+        <section class="card">
+          <div class="spread"><b>سؤال ${i + 1} من ${qs.length}</b>${spk(q.clip, 'اسمع')}</div>
+          <p>${esc(q.ask)}</p>
+          <div class="optlist" dir="ltr">${q.opts.map((o, k) => `<button class="opt en" type="button" data-k="${k}">${esc(o)}</button>`).join('')}</div>
+          <div class="why" id="why"></div>
+        </section>`, 6);
+      $$('.opt', app).forEach(b => b.onclick = () => {
+        const k = +b.dataset.k, ok = k === q.ans;
+        $$('.opt', app).forEach(x => { x.disabled = true; if (+x.dataset.k === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
+        const why = $('#why', app);
+        why.className = 'why ' + (ok ? 'ok' : 'no');
+        why.innerHTML = (ok ? esc(s1text('s1_praise3')) : esc(s1text('s1_fix2'))) +
+          ` <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
+        if (ok) { right++; addXp(10, true); fx('right'); } else fx('wrong');
+        $('#keep', why).onclick = () => { i++; step2(); };
+      });
+    };
+    step2();
+  }
+
+  function doneScreen() {
+    S.read[n] = Date.now();
+    save();
+    addXp(20, false);
+    const nextN = n + 1;
+    const canNext = nextN <= S1_RELEASED;
+    app.innerHTML = `
+      <a class="backlink" href="#/reading">→ كل الدروس</a>
+      <section class="card finish">
+        <div class="finish-emoji">🌟</div>
+        <p class="why ok">خلصت الدرس ${n}! ${right} إجابة صح.</p>
+        <p class="muted">${esc(s1text(p + '_end'))}</p>
+        <div class="btn-row">
+          ${canNext ? `<a class="btn" href="#/lesson/${nextN}">الدرس اللي بعده</a>` : ''}
+          <a class="btn ghost" href="#/reading">كل الدروس</a>
+        </div>
+      </section>`;
+    playClip('s1_end');
+  }
+
+  render();
+}
+
 /* ---------------- router ---------------- */
 function route() {
   const h = (location.hash || '#/').replace(/^#/, '');
@@ -170,6 +398,8 @@ function route() {
   if (parts[0] === 'letters') return viewLetters(app);
   if (parts[0] === 'review') return viewReview(app);
   if (parts[0] === 'me') return viewMe(app);
+  if (parts[0] === 'reading') return viewReading(app);
+  if (parts[0] === 'lesson' && parts[1]) return viewLesson(app, parseInt(parts[1], 10));
   return viewHome(app);
 }
 window.addEventListener('hashchange', route);
@@ -204,6 +434,19 @@ function viewHome(app) {
     <a href="#/review">🔁 مراجعة<span class="muted">${due ? due + ' مستنيينك' : 'مفيش حاجة مستنية'}</span></a>
     <a href="#/me">⭐ تقدمي<span class="muted">المستوى ${lvl} · ${S.xp} نقطة</span></a>
     <a href="#/letter/${nx.id}">🎧 اسمع الحرف<span class="muted">صوت وصورة</span></a>
+  </section>
+
+  <section class="card readcard">
+    <div class="spread">
+      <div class="row"><b>كورس القراءة</b></div>
+      <div class="muted">${readDone()} من ${STAGE1.length} درس</div>
+    </div>
+    <p class="muted">بعد الحروف: أصوات الحروف القصيرة، وبعدها تقرا أول كلمات وجمل إنجليزي.</p>
+    <div class="bar"><i style="width:${Math.round(readDone() / STAGE1.length * 100)}%"></i></div>
+    <div class="btn-row">
+      <a class="btn" href="#/lesson/${nextLesson()}">${readDone() ? 'كمّل الدرس' : 'نبدأ الدرس الأول'}</a>
+      <a class="btn ghost" href="#/reading">كل الدروس</a>
+    </div>
   </section>
 
   <section class="card">

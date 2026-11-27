@@ -254,3 +254,24 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .steps{margin:8px 0;padding-inline-start:22px;line-height:1.9}
 .steps li{margin-bottom:2px}
 .check{background:#f1f8f6;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:15px;line-height:1.8}
+
+/* ---------- reading course ---------- */
+.pill{background:#ecfdf5;border:1px solid #cdeee5;color:#0f766e;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700}
+.lessonlist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.lrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;text-decoration:none;color:inherit}
+.lrow .lnum{width:30px;height:30px;border-radius:50%;background:#f1f8f6;color:#0f766e;font-weight:800;display:grid;place-items:center;flex:0 0 auto}
+.lrow .ltxt{display:flex;flex-direction:column;flex:1;min-width:0}
+.lrow .ltxt b{font-size:16px}
+.lrow .ltxt .muted{font-size:13px}
+.lrow .lgo{font-size:13px;color:#0f766e;font-weight:700;white-space:nowrap}
+.lrow.done{border-color:#a7f3d0;background:#f7fffb}
+.lrow.locked{opacity:.55}
+.wordgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+.wordcard{display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 10px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(150deg,#fff,#f2fbf8);box-shadow:0 6px 16px rgba(15,60,55,.08);cursor:pointer}
+.wordcard .en{font-size:24px;font-weight:800}
+.wordcard:active{transform:scale(.97)}
+.spk-mini{font-size:14px;opacity:.6}
+.optlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.optlist .opt{font-size:20px;font-weight:700;padding:14px}
+.sent{font-size:22px;font-weight:700;text-align:center;margin:12px 0;direction:ltr}
+.dictinput{width:100%;font-size:22px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);margin-top:10px;text-align:center}
