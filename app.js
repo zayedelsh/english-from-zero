@@ -458,7 +458,7 @@ function mountQuiz(box, l) {
       else if (i === k) b.classList.add('wrong');
     });
     const why = $('#why', box);
-    why.textContent = q.why;
+    why.innerHTML = q.why;
     why.className = 'why ' + (good ? 'ok' : 'no');
     if (good) { right++; addXp(10, true); fx('right'); }
     else { schedule(l.id, false); fx('wrong'); }
