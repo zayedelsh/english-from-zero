@@ -47,8 +47,8 @@ async def main(limit):
         letter = cid.split("_")[0]
         parts, ok = [], True
         for voice, text in segs:
-            if voice == "EN":
-                p = os.path.join("en", "en_%s.mp3" % letter)
+            if voice in ("EN", "EN2"):
+                p = os.path.join("en", "en_%s.mp3" % letter) if voice == "EN" else os.path.join("en2", "en2_%s.mp3" % letter)
                 if not os.path.exists(p):
                     ok = False
                     break
