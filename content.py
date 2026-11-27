@@ -276,6 +276,11 @@ def main():
         })
         clips.update(clips_for(i, e))
     clips.update(UI)
+    # handwriting instructions, straight from the owner's recordings
+    clips['hw_pen'] = [('AR', 'hw_pen')]
+    for e in L:
+        for case in ('up', 'low'):
+            clips['hw_%s_%s' % (e['id'], case)] = [('AR', 'hw_%s_%s' % (e['id'], case))]
 
     # every Arabic segment is addressed by the id of the owner's own recording
     rows = json.load(open(VOICE_LIST, encoding='utf-8'))
