@@ -1,7 +1,7 @@
 'use strict';
 /* إنجليزي من الصفر — letters course app */
 
-const KEY = 'efz.v1';
+const KEY = 'efz.v2';
 const DAY = 86400000;
 const BOXES = [1, 3, 7, 14, 30];
 const GOAL = 50;
@@ -12,18 +12,17 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---------------- state ---------------- */
 function fresh() {
-  return { v: 1, xp: 0, done: {}, rev: {}, streak: { n: 0, last: null, best: 0 }, snd: true, today: { d: null, xp: 0 } };
+  return { v: 2, xp: 0, done: {}, rev: {}, streak: { n: 0, last: null, best: 0 }, snd: true, today: { d: null, xp: 0 } };
 }
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    if (raw && raw.v === 1) return Object.assign(fresh(), raw);
+    if (raw && raw.v === 2) return Object.assign(fresh(), raw);
   } catch (e) { }
   return fresh();
 }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
-
 const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 
 /* ---------------- sound effects ---------------- */
@@ -54,21 +53,38 @@ function fx(kind) {
 const player = new Audio();
 player.preload = 'auto';
 const mine = new Audio();
+let speaking = null;
 
 function playClip(id) {
   try {
     player.pause();
     player.currentTime = 0;
-    player.src = id + '.mp3';
+    player.src = 'audio/' + id + '.mp3';
     const p = player.play();
-    if (p && p.catch) p.catch(() => toast('الصوت مش راضي يشتغل، جرب تاني'));
+    if (p && p.catch) p.catch(() => { });
+    highlight(id);
   } catch (e) { }
 }
+function highlight(id) {
+  $$('.spk.playing').forEach(b => b.classList.remove('playing'));
+  const b = $('.spk[data-clip="' + id + '"]');
+  if (b) {
+    b.classList.add('playing');
+    player.onended = () => b.classList.remove('playing');
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.spk');
+  if (!b) return;
+  e.preventDefault();
+  fx('tap');
+  playClip(b.dataset.clip);
+});
 
 /* ---------------- xp / streak ---------------- */
-function levelOf(xp) { return Math.floor(Math.sqrt(xp / 50)) + 1; }
-function levelStart(l) { return (l - 1) * (l - 1) * 50; }
-function levelEnd(l) { return l * l * 50; }
+const levelOf = xp => Math.floor(Math.sqrt(xp / 50)) + 1;
+const levelStart = l => (l - 1) * (l - 1) * 50;
+const levelEnd = l => l * l * 50;
 
 function addXp(n, quiet) {
   S.xp += n;
@@ -80,7 +96,6 @@ function addXp(n, quiet) {
   paintChips();
   if (!quiet) toast('+' + n + ' نقطة');
 }
-
 function touchStreak() {
   const d = dayKey();
   if (S.streak.last === d) return;
@@ -89,15 +104,11 @@ function touchStreak() {
   S.streak.last = d;
   S.streak.best = Math.max(S.streak.best || 0, S.streak.n);
 }
-
 function paintChips() {
   const cs = $('#chipStreak'), cx = $('#chipXp'), sb = $('#sndBtn');
   if (cs) cs.innerHTML = '🔥 <b>' + S.streak.n + '</b>';
   if (cx) cx.innerHTML = '⭐ <b>' + S.xp + '</b>';
-  if (sb) {
-    sb.textContent = S.snd ? '🔊' : '🔇';
-    sb.classList.toggle('off', !S.snd);
-  }
+  if (sb) { sb.textContent = S.snd ? '🔊' : '🔇'; sb.classList.toggle('off', !S.snd); }
 }
 
 /* ---------------- toast ---------------- */
@@ -117,16 +128,15 @@ const nextLetter = () => LETTERS.find(l => !S.done[l.id]) || LETTERS[0];
 const doneCount = () => LETTERS.filter(l => S.done[l.id]).length;
 function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]]; } return r; }
 function others(id, n) { return shuffle(LETTERS.filter(l => l.id !== id)).slice(0, n); }
+const spk = (clip, label) => `<button class="spk" type="button" data-clip="${clip}" aria-label="${label || 'اسمع'}">🔊</button>`;
 
 function markDone(id) {
   if (S.done[id]) return;
   S.done[id] = Date.now();
   if (!S.rev[id]) S.rev[id] = { box: 0, due: Date.now() + DAY };
   addXp(20, true);
-  toast('خلصت الحرف! +20');
   fx('done');
 }
-
 function schedule(id, ok) {
   const now = Date.now();
   const r = S.rev[id] || { box: 0, due: now };
@@ -135,7 +145,6 @@ function schedule(id, ok) {
   S.rev[id] = r;
   save();
 }
-
 function dueNow() {
   const now = Date.now();
   return Object.keys(S.rev).filter(id => S.rev[id].due <= now && S.done[id]);
@@ -160,11 +169,13 @@ function viewHome(app) {
   const nx = nextLetter();
   const due = dueNow().length;
   const lvl = levelOf(S.xp);
-  const pct = Math.min(100, Math.round(((S.today && S.today.d === dayKey() ? S.today.xp : 0) / GOAL) * 100));
+  const todayXp = (S.today && S.today.d === dayKey()) ? S.today.xp : 0;
+  const pct = Math.min(100, Math.round((todayXp / GOAL) * 100));
   const firstTime = doneCount() === 0;
 
   app.innerHTML = `
   <section class="hero">
+    <div class="blob b1"></div><div class="blob b2"></div>
     <div class="spread">
       <div>
         <h1>${firstTime ? 'أهلًا بيك يا زايد 👋' : 'كمّل من حيث ما وقفت'}</h1>
@@ -172,29 +183,26 @@ function viewHome(app) {
       </div>
       <div class="ring" style="--p:${pct}"><span>${pct}%</span></div>
     </div>
-    <a class="btn" href="#/letter/${nx.id}">
-      ${firstTime ? 'نبدأ بالحرف ' : 'كمّل مع الحرف '}<span class="en">${nx.up}</span>
-    </a>
+    <div class="hero-actions">
+      <a class="btn" href="#/letter/${nx.id}">${firstTime ? 'نبدأ بالحرف ' : 'كمّل مع الحرف '}<span class="en">${nx.up}</span></a>
+      ${spk('ui_home_welcome', 'اسمع الترحيب')}
+    </div>
   </section>
 
   <section class="quick">
-    <a href="#/letters">🔤 الحروف
-      <span class="muted">${doneCount()} من 26 خلصوا</span></a>
-    <a href="#/review">🔁 مراجعة
-      <span class="muted">${due ? due + ' مستنيينك' : 'مفيش حاجة مستنية'}</span></a>
-    <a href="#/me">⭐ تقدمي
-      <span class="muted">المستوى ${lvl} · ${S.xp} نقطة</span></a>
-    <a href="#/letter/${nx.id}">🎧 اسمع الحرف
-      <span class="muted">صوت وصورة</span></a>
+    <a href="#/letters">🔤 الحروف<span class="muted">${doneCount()} من 26 خلصوا</span></a>
+    <a href="#/review">🔁 مراجعة<span class="muted">${due ? due + ' مستنيينك' : 'مفيش حاجة مستنية'}</span></a>
+    <a href="#/me">⭐ تقدمي<span class="muted">المستوى ${lvl} · ${S.xp} نقطة</span></a>
+    <a href="#/letter/${nx.id}">🎧 اسمع الحرف<span class="muted">صوت وصورة</span></a>
   </section>
 
   <section class="card">
     <div class="spread">
-      <div><b>هدف النهاردة</b><div class="muted">${S.today && S.today.d === dayKey() ? S.today.xp : 0} من ${GOAL} نقطة</div></div>
+      <div class="row"><b>هدف النهاردة</b>${spk('ui_home_goal', 'اسمع هدف النهاردة')}</div>
       <div class="muted">🔥 ${S.streak.n} يوم ورا بعض</div>
     </div>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    <p class="muted">${pct >= 100 ? 'وصلت هدف النهاردة، برافو عليك!' : 'كل شوية صغير بيجمع. عشر دقايق كل يوم كفاية.'}</p>
+    <p class="muted">${todayXp} من ${GOAL} نقطة · ${pct >= 100 ? 'وصلت هدف النهاردة، برافو عليك!' : 'عشر دقايق كل يوم كفاية.'}</p>
   </section>`;
 }
 
@@ -202,7 +210,7 @@ function viewHome(app) {
 function viewLetters(app) {
   app.innerHTML = `
   <a class="backlink" href="#/">→ الرئيسية</a>
-  <h1>الحروف <span class="en">A – Z</span></h1>
+  <div class="spread"><h1>الحروف <span class="en">A – Z</span></h1>${spk('ui_letters_intro', 'اسمع الشرح')}</div>
   <p class="muted">دوس على أي حرف تسمعه وتشوفه وتكتبه.</p>
   <div class="grid">
     ${LETTERS.map(l => `
@@ -222,40 +230,50 @@ function viewLetter(app, id) {
 
   app.innerHTML = `
   <a class="backlink" href="#/letters">→ كل الحروف</a>
-  <section class="card">
-    <div class="letterhead">
-      <div class="bigletter">${l.up}<span class="low">${l.low}</span></div>
-      <div class="names">
-        <div class="nm">اسمه: ${esc(l.name)}</div>
-        <div class="sd">صوته: ${esc(l.sound)}</div>
+  <section class="card lettercard">
+    <div class="flip" id="flip">
+      <div class="flip-inner">
+        <div class="face front"><span class="bigletter">${l.up}</span></div>
+        <div class="face back"><span class="bigletter low">${l.low}</span></div>
       </div>
+    </div>
+    <div class="names">
+      <div class="nm">اسمه: ${esc(l.name)}</div>
+      <div class="sd">صوته: <span class="en">${esc(l.ipa || '')}</span> <b>${esc(l.sound)}</b> ${spk(l.id + '_h', 'اسمع وصف الصوت')}</div>
+      ${l.s2 ? `<div class="sd2">وكمان صوت تاني: <b>${esc(l.s2)}</b> زي <span class="en">${esc(l.w2)}</span> (${esc(l.w2ar)}) ${spk(l.id + '_s2', 'اسمع الصوت التاني')}</div>` : ''}
     </div>
     <div class="audio-row">
       <button class="btn" id="playFull" type="button">🎧 اسمع الحرف</button>
       <button class="btn ghost" id="playShort" type="button">🔉 الصوت بس</button>
     </div>
+    <p class="hint">دوس على الحرف الكبير يقلب بين الكابيتال والسمول.</p>
   </section>
 
   <section class="card">
-    <h2>إزاي تنطقه</h2>
+    <div class="spread"><h2>إزاي تنطقه</h2>${spk(l.id + '_m', 'اسمع الشرح')}</div>
     <p>${esc(l.mouth)}</p>
-    <p class="muted">مثال: <span class="en">${esc(l.word)}</span> — ${esc(l.wordAr)}</p>
+    <div class="chips">
+      <span class="snd-chip">صوته <span class="en">${esc(l.ipa || '')}</span> <b>${esc(l.sound)}</b></span>
+      <span class="snd-chip"><span class="en">${esc(l.word)}</span> = ${esc(l.wordAr)}</span>
+      ${l.s2 ? `<span class="snd-chip"><b>${esc(l.s2)}</b> · <span class="en">${esc(l.w2)}</span> = ${esc(l.w2ar)}</span>` : ''}
+      <span class="snd-chip tip">ما تضيفش أ أو ه بعد الصوت ${spk('ui_no_vowel', 'اسمع')}</span>
+    </div>
   </section>
 
   <section class="card">
-    <h2>اكتبه بإيدك</h2>
+    <div class="spread"><h2>اكتبه بإيدك</h2>${spk('ui_letter_write', 'اسمع الشرح')}</div>
     <div class="write-tabs">
       <button class="tab on" data-case="up" type="button">كابيتال <span class="en">${l.up}</span></button>
       <button class="tab" data-case="low" type="button">سمول <span class="en">${l.low}</span></button>
     </div>
-    <svg class="writer" id="writer" viewBox="0 0 100 110" role="img" aria-label="طريقة كتابة الحرف"></svg>
+    <svg class="writer" id="writer" viewBox="0 0 100 112" role="img" aria-label="طريقة كتابة الحرف"></svg>
     <div class="btn-row">
       <button class="btn ghost small" id="replayWrite" type="button">▶️ اكتبها تاني</button>
     </div>
   </section>
 
   <section class="card">
-    <h2>سجّل صوتك وقارن</h2>
+    <div class="spread"><h2>سجّل صوتك وقارن</h2>${spk('ui_letter_mic', 'اسمع الشرح')}</div>
     <p class="muted">اسمع الحرف الأول، وبعدين سجّل صوتك، وبعدين قارن.</p>
     <div class="mic-row">
       <button class="btn rec" id="recBtn" type="button">🎙️ سجّل</button>
@@ -268,7 +286,7 @@ function viewLetter(app, id) {
   </section>
 
   <section class="card" id="quizCard">
-    <h2>أسئلة الحرف</h2>
+    <div class="spread"><h2>أسئلة الحرف</h2>${spk('ui_letter_quiz', 'اسمع الشرح')}</div>
     <div id="quiz"></div>
   </section>
 
@@ -280,7 +298,9 @@ function viewLetter(app, id) {
   $('#playFull').onclick = () => { fx('tap'); playClip(l.id); };
   $('#playShort').onclick = () => { fx('tap'); playClip(l.id + '_s'); };
 
-  /* writing */
+  const flip = $('#flip');
+  if (flip) flip.onclick = () => { fx('tap'); flip.classList.toggle('on'); };
+
   const svg = $('#writer');
   let curCase = 'up';
   const draw = () => mountWriter(svg, curCase === 'up' ? l.pu : l.pl);
@@ -289,31 +309,25 @@ function viewLetter(app, id) {
     t.classList.add('on');
     curCase = t.dataset.case;
     draw();
-    if (!/noanim/.test(location.search)) animatePath(svg);
+    if (!/noanim/.test(location.search)) animateWriter(svg);
   });
-  $('#replayWrite').onclick = () => { fx('tap'); animatePath(svg); };
+  $('#replayWrite').onclick = () => { fx('tap'); animateWriter(svg); };
   draw();
-  /* animate the writing when the card is actually on screen */
-  const playWrite = () => { if (!/noanim/.test(location.search)) animatePath(svg); };
+  const playWrite = () => { if (!/noanim/.test(location.search)) animateWriter(svg); };
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(es => {
-      es.forEach(e => { if (e.isIntersecting) { io.disconnect(); playWrite(); } });
-    }, { threshold: .35 });
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.disconnect(); playWrite(); } }), { threshold: .35 });
     io.observe(svg);
   } else { setTimeout(playWrite, 500); }
 
-  /* mic */
   mountMic(l);
-
-  /* quiz */
-  mountQuiz($('#quiz'), l);
+  mountQuiz($('#quiz'), l, next);
 }
 
-/* ---------------- writing animation ---------------- */
-function mountWriter(svg, d) {
-  const sub = d.split('M').filter(Boolean);
-  const starts = sub.map(s => {
-    const nums = s.trim().match(/-?\d+(\.\d+)?/g) || [];
+/* ---------------- writing ---------------- */
+function mountWriter(svg, strokes) {
+  if (!strokes || !strokes.length) return;
+  const marks = strokes.map(d => {
+    const nums = d.trim().match(/-?\d+(\.\d+)?/g) || [];
     return { x: parseFloat(nums[0]), y: parseFloat(nums[1]) };
   });
   svg.innerHTML = `
@@ -323,71 +337,69 @@ function mountWriter(svg, d) {
       <line x1="8" y1="90" x2="92" y2="90"/>
       <line x1="8" y1="100" x2="92" y2="100"/>
     </g>
-    <path d="${d}" fill="none" stroke="#e9f2f0" stroke-width="7"
-      stroke-linecap="round" stroke-linejoin="round"/>
-    <path class="ink" d="${d}" fill="none" stroke="#0f766e" stroke-width="6"
-      stroke-linecap="round" stroke-linejoin="round"/>
-    ${starts.map((p, k) => `<g><circle cx="${p.x}" cy="${p.y}" r="4.6" fill="#f59e0b"/>
-      <text x="${p.x}" y="${p.y - 7}" font-size="8" text-anchor="middle" fill="#b45309"
+    ${strokes.map(d => `<path d="${d}" fill="none" stroke="#eaf3f1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}
+    ${strokes.map(d => `<path class="ink" d="${d}" fill="none" stroke="#0f766e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}
+    ${marks.map((p, k) => `<g class="mk"><circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#f59e0b"/>
+      <text x="${p.x}" y="${p.y - 6.5}" font-size="7.5" text-anchor="middle" fill="#b45309"
         font-family="Arial" font-weight="bold">${k + 1}</text></g>`).join('')}
-    <circle class="pen" r="4" fill="#0f1c1a" opacity="0"/>
-  `;
-  const p = svg.querySelector('.ink');
-  p.style.strokeDasharray = 'none';
-  p.style.strokeDashoffset = '0';
+    <circle class="pen" r="3.6" fill="#0f1c1a" opacity="0"/>`;
+  const paths = $$('.ink', svg);
+  paths.forEach(p => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
 }
 
-function animatePath(svg) {
-  const p = svg.querySelector('.ink');
+function animateWriter(svg) {
+  const paths = $$('.ink', svg);
+  if (!paths.length) return;
+  const lens = paths.map(p => p.getTotalLength());
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (!total) return;
   const pen = svg.querySelector('.pen');
-  if (!p) return;
-  const len = p.getTotalLength();
-  if (!len) return;
-  const dur = Math.min(3800, Math.max(1500, len * 24));
-  p.style.strokeDasharray = len;
-  p.style.strokeDashoffset = len;
+  const dur = Math.min(5200, Math.max(1600, total * 20));
   const t0 = performance.now();
   cancelAnimationFrame(svg._raf || 0);
   const step = t => {
-    const k = Math.min(1, (t - t0) / dur);
-    p.style.strokeDashoffset = len * (1 - k);
-    const pt = p.getPointAtLength(len * k);
-    pen.setAttribute('cx', pt.x);
-    pen.setAttribute('cy', pt.y);
-    pen.setAttribute('opacity', k < 1 ? 1 : 0);
-    if (k < 1) svg._raf = requestAnimationFrame(step);
-    else { p.style.strokeDasharray = 'none'; p.style.strokeDashoffset = '0'; }
+    const k = Math.min(1, (t - t0) / dur) * total;
+    let acc = 0, pos = null, idx = 0;
+    paths.forEach((p, i) => {
+      const l = lens[i];
+      const drawn = Math.max(0, Math.min(l, k - acc));
+      p.style.strokeDashoffset = l - drawn;
+      if (drawn > 0 && drawn <= l) { idx = i; }
+      acc += l;
+    });
+    acc = 0;
+    for (let i = 0; i < paths.length; i++) {
+      const l = lens[i];
+      if (k <= acc + l) { pos = paths[i].getPointAtLength(Math.max(0, Math.min(l, k - acc))); idx = i; break; }
+      acc += l;
+    }
+    if (pos && pen) { pen.setAttribute('cx', pos.x); pen.setAttribute('cy', pos.y); pen.setAttribute('opacity', k < total ? 1 : 0); }
+    if (k < total) svg._raf = requestAnimationFrame(step);
+    else if (pen) pen.setAttribute('opacity', 0);
   };
   svg._raf = requestAnimationFrame(step);
 }
 
 /* ---------------- microphone ---------------- */
-let recStream = null, recChunks = [], recUrl = null, recFor = null, recorder = null;
+let recStream = null, recChunks = [], recUrl = null, recFor = null, recorder = null, recTimer = null;
 
 function mountMic(l) {
   const btn = $('#recBtn'), myBtn = $('#myBtn'), cmp = $('#cmpBtn'), hint = $('#recHint');
   const reset = () => { myBtn.disabled = !recUrl || recFor !== l.id; cmp.disabled = myBtn.disabled; };
-
   btn.onclick = async () => {
     fx('tap');
-    if (recorder && recorder.state === 'recording') {
-      recorder.stop();
-      return;
-    }
+    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
     if (!navigator.mediaDevices || !window.MediaRecorder) {
       hint.textContent = 'المتصفح ده مش بيسجل صوت. جرب تفتح الصفحة في كروم.';
       return;
     }
-    try {
-      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) {
-      hint.textContent = 'محتاج تسمح بالميكروفون من إعدادات المتصفح.';
-      return;
-    }
+    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { hint.textContent = 'محتاج تسمح بالميكروفون من إعدادات المتصفح.'; return; }
     recChunks = [];
     recorder = new MediaRecorder(recStream);
     recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
     recorder.onstop = () => {
+      clearInterval(recTimer);
       const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
       if (recUrl) URL.revokeObjectURL(recUrl);
       recUrl = URL.createObjectURL(blob);
@@ -399,46 +411,60 @@ function mountMic(l) {
       try { recStream.getTracks().forEach(t => t.stop()); } catch (e) { }
     };
     recorder.start();
-    btn.textContent = '⏹️ خلاص';
+    let s = 0;
+    btn.textContent = '⏹️ خلاص 0ث';
     btn.classList.add('on');
     hint.textContent = 'بتسجل… قول الحرف وبعدين دوس خلاص.';
+    recTimer = setInterval(() => { s++; btn.textContent = '⏹️ خلاص ' + s + 'ث'; }, 1000);
   };
-
   myBtn.onclick = () => { if (!recUrl) return; fx('tap'); mine.pause(); mine.currentTime = 0; mine.src = recUrl; mine.play().catch(() => { }); };
   cmp.onclick = () => {
     if (!recUrl) return;
     fx('tap');
-    player.pause(); player.currentTime = 0; player.src = l.id + '_s.mp3';
-    player.onended = () => { setTimeout(() => { mine.pause(); mine.currentTime = 0; mine.src = recUrl; mine.play().catch(() => { }); }, 450); };
+    player.pause(); player.currentTime = 0; player.src = 'audio/' + l.id + '_s.mp3';
+    player.onended = () => setTimeout(() => { mine.pause(); mine.currentTime = 0; mine.src = recUrl; mine.play().catch(() => { }); }, 450);
     player.play().catch(() => { });
   };
   reset();
 }
 
 /* ---------------- quiz ---------------- */
-function mountQuiz(box, l) {
+function mountQuiz(box, l, next) {
   const qs = buildQuestions(l);
   let idx = 0, right = 0;
 
   function render() {
     if (idx >= qs.length) {
-      box.innerHTML = `<p class="why ok">خلصت أسئلة الحرف ${l.up} ${right === qs.length ? 'كلها صح! 🎉' : '(' + right + ' من ' + qs.length + ')'}</p>`;
-      if (right >= qs.length - 1) markDone(l.id);
-      else { schedule(l.id, false); toast('اللي غلطت فيه هيرجعلك في المراجعة'); }
+      const good = right >= qs.length - 1;
+      if (good) markDone(l.id); else schedule(l.id, false);
+      const nxt = next || byId('a');
+      box.innerHTML = `<div class="finish">
+        <div class="finish-emoji">${good ? '🎉' : '💪'}</div>
+        <p class="${good ? 'why ok' : 'why no'}">${good ? 'خلصت الحرف ' + l.up + '! ' + right + ' من ' + qs.length + ' صح.' : right + ' من ' + qs.length + ' صح. اللي غلطت فيه هيرجعلك في المراجعة.'}</p>
+        <p class="muted">يلا نكمّل الحرف اللي بعده…</p>
+        <div class="bar"><i id="countBar" style="width:100%"></i></div>
+        <div class="btn-row">
+          <a class="btn" href="#/letter/${nxt.id}">${nxt.up} →</a>
+          <button class="btn ghost" type="button" id="stayBtn">استنى</button>
+        </div>
+      </div>`;
+      playClip('ui_next');
+      let left = 5;
+      const bar = $('#countBar', box);
+      const t = setInterval(() => {
+        left -= 0.1;
+        if (bar) bar.style.width = Math.max(0, left / 5 * 100) + '%';
+        if (left <= 0) { clearInterval(t); location.hash = '#/letter/' + nxt.id; }
+      }, 100);
+      $('#stayBtn', box).onclick = () => { clearInterval(t); if (bar) bar.style.width = '0%'; };
       return;
     }
     const q = qs[idx];
     box.innerHTML = `<div class="q">
-      <div class="qt">${q.text}</div>
-      ${q.audio ? '<button class="btn ghost small" type="button" id="hearBtn" style="display:inline-flex;width:auto;min-height:40px;padding:4px 14px;margin:4px 0 8px">🔉 اسمع</button>' : ''}
+      <div class="spread"><div class="qt">${q.text}</div>${spk(q.clip, 'اسمع السؤال')}</div>
       <div id="opts"></div>
       <div class="why" id="why"></div>
     </div>`;
-    if (q.audio) {
-      const hb = $('#hearBtn', box);
-      if (hb) hb.onclick = () => { fx('tap'); playClip(q.audio); };
-      playClip(q.audio);
-    }
     const opts = $('#opts', box);
     q.opts.forEach((o, k) => {
       const b = document.createElement('button');
@@ -448,6 +474,7 @@ function mountQuiz(box, l) {
       b.onclick = () => answer(k, q, opts);
       opts.appendChild(b);
     });
+    if (q.auto) setTimeout(() => playClip(q.clip), 350);
   }
 
   function answer(k, q, opts) {
@@ -463,41 +490,51 @@ function mountQuiz(box, l) {
     if (good) { right++; addXp(10, true); fx('right'); }
     else { schedule(l.id, false); fx('wrong'); }
     idx++;
-    setTimeout(render, good ? 900 : 1800);
+    setTimeout(render, good ? 1000 : 1900);
   }
-
   render();
 }
 
 function buildQuestions(l) {
   const qs = [];
-  const wrongSounds = others(l.id, 2).map(x => x.sound);
+  // never offer an option identical to the right answer (e.g. C and K share /k/)
+  const seen = new Set([l.sound]);
+  const wrongSounds = [];
+  for (const x of shuffle(others(l.id, 12))) {
+    if (seen.has(x.sound)) continue;
+    seen.add(x.sound);
+    wrongSounds.push(x.sound);
+    if (wrongSounds.length === 2) break;
+  }
   const soundOpts = shuffle([l.sound, ...wrongSounds]);
   qs.push({
     text: 'إيه صوت الحرف <span class="en">' + l.up + '</span>؟',
+    clip: l.id + '_q1',
     opts: soundOpts.map(s => esc(s)),
     ans: soundOpts.indexOf(l.sound),
-    why: 'صوت <span class="en">' + l.up + '</span> هو ' + esc(l.sound) + '.'
+    why: 'صوت <span class="en">' + l.up + '</span> هو <b>' + esc(l.sound) + '</b>.'
   });
 
   const tf = Math.random() < 0.65;
   const x = others(l.id, 1)[0];
-  const askLetter = tf ? l : x;
+  const ask = tf ? l : x;
   qs.push({
-    text: 'كلمة <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + askLetter.up + '</span>؟',
+    text: 'كلمة <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + ask.up + '</span>؟',
+    clip: l.id + '_q2',
     opts: ['صح', 'غلط'],
     ans: tf ? 0 : 1,
-    why: tf ? 'أيوه، ' + esc(l.word) + ' = ' + esc(l.wordAr) + '، وأول صوت فيها هو ' + esc(l.sound) + '.'
-      : 'لأ، ' + esc(l.word) + ' بتبدأ بحرف ' + esc(l.up) + '، وصوته ' + esc(l.sound) + '.'
+    why: tf ? 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، وأول صوت فيها ' + esc(l.sound) + '.'
+      : 'لأ، <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + l.up + '</span>، وصوته ' + esc(l.sound) + '.'
   });
 
   const pick = shuffle([l, ...others(l.id, 2)]);
   qs.push({
-    text: 'اسمع الصوت ده واختار الحرف الصح.',
-    audio: l.id + '_s',
+    text: 'اسمع الصوت واختار الحرف الصح.',
+    clip: l.id + '_p',
+    auto: true,
     opts: pick.map(x => '<span class="en">' + x.up + '</span> ' + x.low),
     ans: pick.indexOf(l),
-    why: 'الصوت ده بتاع حرف ' + l.up + ' — ' + esc(l.sound) + '.'
+    why: 'الصوت ده بتاع حرف <span class="en">' + l.up + '</span> — ' + esc(l.sound) + '.'
   });
   return qs;
 }
@@ -514,31 +551,28 @@ function viewReview(app) {
     return;
   }
   const queue = due.length ? due : shuffle(learned.map(l => l.id)).slice(0, Math.min(5, learned.length));
-  const title = due.length ? 'مستنيينك ' + due.length + ' حرف' : 'مراجعة سريعة';
 
   app.innerHTML = `<a class="backlink" href="#/">→ الرئيسية</a>
-    <h1>مراجعة</h1>
+    <div class="spread"><h1>مراجعة</h1>${spk('ui_review_intro', 'اسمع الشرح')}</div>
     <p class="muted">${due.length ? 'دول حروف حان وقت مراجعتهم.' : 'مفيش حاجة مستنية، دي مراجعة زيادة عشان تثبّت.'}</p>
-    <section class="card"><h2>${title}</h2><div id="rev"></div></section>`;
+    <section class="card"><h2>${due.length ? 'مستنيينك ' + due.length + ' حرف' : 'مراجعة سريعة'}</h2><div id="rev"></div></section>`;
 
   let i = 0, ok = 0;
   const box = $('#rev');
   const step = () => {
     if (i >= queue.length) {
-      box.innerHTML = `<p class="why ok">خلصت المراجعة: ${ok} من ${queue.length} صح.</p>
-        <div class="btn-row"><a class="btn" href="#/">تمام</a><a class="btn ghost" href="#/review">مرة كمان</a></div>`;
+      box.innerHTML = `<div class="finish"><div class="finish-emoji">${ok ? '🎉' : '💪'}</div>
+        <p class="why ok">خلصت المراجعة: ${ok} من ${queue.length} صح.</p>
+        <div class="btn-row"><a class="btn" href="#/">تمام</a><a class="btn ghost" href="#/review">مرة كمان</a></div></div>`;
       if (ok) fx('done');
       return;
     }
     const l = byId(queue[i]);
     const pick = shuffle([l, ...others(l.id, 2)]);
     box.innerHTML = `<div class="q">
-      <div class="qt">اسمع واختار الحرف (${i + 1} من ${queue.length})
-        <button class="btn ghost small" type="button" id="hear" style="display:inline-flex;width:auto;min-height:38px;padding:4px 12px;margin:6px 0">🔉 اسمع</button>
-      </div>
+      <div class="spread"><div class="qt">اسمع واختار الحرف (${i + 1} من ${queue.length})</div>${spk(l.id + '_p', 'اسمع')}</div>
       <div id="opts"></div><div class="why" id="why"></div></div>`;
-    $('#hear', box).onclick = () => playClip(l.id + '_s');
-    playClip(l.id + '_s');
+    playClip(l.id + '_p');
     const opts = $('#opts', box);
     pick.forEach((x, k) => {
       const b = document.createElement('button');
@@ -556,7 +590,7 @@ function viewReview(app) {
         if (good) { ok++; addXp(5, true); fx('right'); } else fx('wrong');
         schedule(l.id, good);
         i++;
-        setTimeout(step, good ? 800 : 1700);
+        setTimeout(step, good ? 900 : 1800);
       };
       opts.appendChild(b);
     });
@@ -579,7 +613,7 @@ function viewMe(app) {
     { ic: '🏆', t: 'كل الحروف', on: done >= 26 }
   ];
   app.innerHTML = `<a class="backlink" href="#/">→ الرئيسية</a>
-  <h1>تقدمي</h1>
+  <div class="spread"><h1>تقدمي</h1>${spk('ui_me_intro', 'اسمع الشرح')}</div>
   <section class="card">
     <div class="spread"><b>المستوى ${lvl}</b><span class="muted">${S.xp} نقطة</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
