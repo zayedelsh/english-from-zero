@@ -127,7 +127,17 @@ const byId = id => LETTERS.find(l => l.id === id);
 const nextLetter = () => LETTERS.find(l => !S.done[l.id]) || LETTERS[0];
 const doneCount = () => LETTERS.filter(l => S.done[l.id]).length;
 function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]]; } return r; }
-function others(id, n) { return shuffle(LETTERS.filter(l => l.id !== id)).slice(0, n); }
+function others(id, n) {
+  // once he has learned 3+ letters, distractors come from letters he has already met
+  const pool = LETTERS.filter(l => l.id !== id);
+  const known = pool.filter(l => S.done[l.id]);
+  const src = known.length >= 3 ? known : pool;
+  const out = shuffle(src).slice(0, n);
+  if (out.length < n) {
+    for (const l of shuffle(pool)) { if (out.length >= n) break; if (!out.includes(l)) out.push(l); }
+  }
+  return out;
+}
 const spk = (clip, label) => `<button class="spk" type="button" data-clip="${clip}" aria-label="${label || 'اسمع'}">🔊</button>`;
 
 function markDone(id) {
@@ -230,7 +240,7 @@ function viewLetter(app, id) {
 
   app.innerHTML = `
   <a class="backlink" href="#/letters">→ كل الحروف</a>
-  <section class="card lettercard">
+  <section class="card lettercard"><div class="spread"><span class="sec">١ من ٥</span><span></span></div>
     <div class="flip" id="flip">
       <div class="flip-inner">
         <div class="face front"><span class="bigletter">${l.up}</span></div>
@@ -250,7 +260,7 @@ function viewLetter(app, id) {
   </section>
 
   <section class="card">
-    <div class="spread"><h2>إزاي تنطقه</h2>${spk(l.id + '_m', 'اسمع الشرح')}</div>
+    <div class="spread"><span class="sec">٢ من ٥</span><h2>إزاي تنطقه</h2>${spk(l.id + '_m', 'اسمع الشرح')}</div>
     <p>${esc(l.mouth)}</p>
     <div class="chips">
       <span class="snd-chip">صوته <span class="en">${esc(l.ipa || '')}</span> <b>${esc(l.sound)}</b></span>
@@ -261,7 +271,7 @@ function viewLetter(app, id) {
   </section>
 
   <section class="card">
-    <div class="spread"><h2>اكتبه بإيدك</h2>${spk('ui_letter_write', 'اسمع الشرح')}</div>
+    <div class="spread"><span class="sec">٣ من ٥</span><h2>اكتبه بإيدك</h2>${spk('ui_letter_write', 'اسمع الشرح')}</div>
     <div class="write-tabs">
       <button class="tab on" data-case="up" type="button">كابيتال <span class="en">${l.up}</span></button>
       <button class="tab" data-case="low" type="button">سمول <span class="en">${l.low}</span></button>
@@ -273,7 +283,7 @@ function viewLetter(app, id) {
   </section>
 
   <section class="card">
-    <div class="spread"><h2>سجّل صوتك وقارن</h2>${spk('ui_letter_mic', 'اسمع الشرح')}</div>
+    <div class="spread"><span class="sec">٤ من ٥</span><h2>سجّل صوتك وقارن</h2>${spk('ui_letter_mic', 'اسمع الشرح')}</div>
     <p class="muted">اسمع الحرف الأول، وبعدين سجّل صوتك، وبعدين قارن.</p>
     <div class="mic-row">
       <button class="btn rec" id="recBtn" type="button">🎙️ سجّل</button>
@@ -286,7 +296,7 @@ function viewLetter(app, id) {
   </section>
 
   <section class="card" id="quizCard">
-    <div class="spread"><h2>أسئلة الحرف</h2>${spk('ui_letter_quiz', 'اسمع الشرح')}</div>
+    <div class="spread"><span class="sec">٥ من ٥</span><h2>أسئلة الحرف</h2>${spk('ui_letter_quiz', 'اسمع الشرح')}</div>
     <div id="quiz"></div>
   </section>
 
@@ -437,10 +447,39 @@ function mountQuiz(box, l, next) {
     if (idx >= qs.length) {
       const good = right >= qs.length - 1;
       if (good) markDone(l.id); else schedule(l.id, false);
+      const last = LETTERS[LETTERS.length - 1].id === l.id;
+      if (!good) {
+        // low score: no countdown, no pressure - try again or review the letter
+        box.innerHTML = `<div class="finish">
+          <div class="finish-emoji">💪</div>
+          <p class="why no">${right} من ${qs.length} صح. عادي خالص، ده حرف جديد.</p>
+          <p class="muted">جرّب تاني، ولا خد لفة على الحرف الأول.</p>
+          <div class="btn-row">
+            <button class="btn" type="button" id="againBtn">جرّب تاني</button>
+            <a class="btn ghost" href="#/letter/${l.id}" id="revBtn">راجع الحرف</a>
+          </div>
+        </div>`;
+        setTimeout(() => playClip('ui_retry'), 300);
+        $('#againBtn', box).onclick = () => { fx('tap'); right = 0; idx = 0; render(); };
+        return;
+      }
+      if (last) {
+        box.innerHTML = `<div class="finish">
+          <div class="finish-emoji">🏆</div>
+          <p class="why ok">خلصت الحروف كلها! ${right} من ${qs.length} صح في آخر حرف.</p>
+          <p class="muted">بقيت تعرف تقرا أول كلمات إنجليزي.</p>
+          <div class="btn-row">
+            <a class="btn" href="#/">الرئيسية</a>
+            <a class="btn ghost" href="#/review">المراجعة</a>
+          </div>
+        </div>`;
+        playClip('ui_course_done');
+        return;
+      }
       const nxt = next || byId('a');
       box.innerHTML = `<div class="finish">
-        <div class="finish-emoji">${good ? '🎉' : '💪'}</div>
-        <p class="${good ? 'why ok' : 'why no'}">${good ? 'خلصت الحرف ' + l.up + '! ' + right + ' من ' + qs.length + ' صح.' : right + ' من ' + qs.length + ' صح. اللي غلطت فيه هيرجعلك في المراجعة.'}</p>
+        <div class="finish-emoji">🎉</div>
+        <p class="why ok">خلصت الحرف ${l.up}! ${right} من ${qs.length} صح.</p>
         <p class="muted">يلا نكمّل الحرف اللي بعده…</p>
         <div class="bar"><i id="countBar" style="width:100%"></i></div>
         <div class="btn-row">
@@ -485,12 +524,22 @@ function mountQuiz(box, l, next) {
       else if (i === k) b.classList.add('wrong');
     });
     const why = $('#why', box);
-    why.innerHTML = q.why;
     why.className = 'why ' + (good ? 'ok' : 'no');
-    if (good) { right++; addXp(10, true); fx('right'); }
-    else { schedule(l.id, false); fx('wrong'); }
     idx++;
-    setTimeout(render, good ? 1000 : 1900);
+    if (good) {
+      right++; addXp(10, true); fx('right');
+      why.innerHTML = q.why;
+      setTimeout(render, 1100);
+      return;
+    }
+    schedule(l.id, false); fx('wrong');
+    why.innerHTML = q.why + `
+      <div class="why-row">
+        ${spk(l.id + '_why', 'اسمع التصحيح')}
+        <button class="btn small" type="button" id="keepBtn">كمّل</button>
+      </div>`;
+    $('#keepBtn', why).onclick = () => { fx('tap'); render(); };
+    setTimeout(() => playClip(l.id + '_why'), 400);
   }
   render();
 }
@@ -515,16 +564,14 @@ function buildQuestions(l) {
     why: 'صوت <span class="en">' + l.up + '</span> هو <b>' + esc(l.sound) + '</b>.'
   });
 
-  const tf = Math.random() < 0.65;
-  const x = others(l.id, 1)[0];
-  const ask = tf ? l : x;
+  // fixed wording so the clip (which asks "which letter does the word start with?") always matches the screen
+  const pick2 = shuffle([l, ...others(l.id, 2)]);
   qs.push({
-    text: 'كلمة <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + ask.up + '</span>؟',
+    text: 'كلمة <span class="en">' + esc(l.word) + '</span> (' + esc(l.wordAr) + ') بتبدأ بحرف إيه؟',
     clip: l.id + '_q2',
-    opts: ['صح', 'غلط'],
-    ans: tf ? 0 : 1,
-    why: tf ? 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، وأول صوت فيها ' + esc(l.sound) + '.'
-      : 'لأ، <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + l.up + '</span>، وصوته ' + esc(l.sound) + '.'
+    opts: pick2.map(x => '<span class="en">' + x.up + '</span> ' + x.low),
+    ans: pick2.indexOf(l),
+    why: 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، وأول حرف فيها <span class="en">' + l.up + '</span> وصوته ' + esc(l.sound) + '.'
   });
 
   const pick = shuffle([l, ...others(l.id, 2)]);

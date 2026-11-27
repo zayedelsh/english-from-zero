@@ -234,3 +234,6 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 @media (prefers-reduced-motion: reduce){
   .flip-inner,.blob,.card,.finish-emoji,.spk.playing{animation:none!important}
 }
+.sec{display:inline-block;background:#ecfdf5;color:#0f766e;border:1px solid #cdeee5;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;margin-left:8px}
+.why-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.why-row .btn{flex:1}
