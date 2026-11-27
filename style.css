@@ -100,7 +100,7 @@ button{font-family:inherit;font-size:17px}
 .quick a .muted{font-weight:600}
 
 /* ---------- letters grid ---------- */
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.grid{direction:ltr;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .tile{
   position:relative;background:#fff;border-radius:16px;border:1px solid var(--line);
   min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -237,3 +237,9 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .sec{display:inline-block;background:#ecfdf5;color:#0f766e;border:1px solid #cdeee5;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;margin-left:8px}
 .why-row{display:flex;align-items:center;gap:10px;margin-top:10px}
 .why-row .btn{flex:1}
+
+/* English sequences always run left to right, whatever the page direction */
+.grid{direction:ltr}
+.tile .l,.tile .s{direction:ltr}
+.tile .s{font-family:inherit}
+[dir="ltr"],.ltr{direction:ltr;unicode-bidi:isolate}

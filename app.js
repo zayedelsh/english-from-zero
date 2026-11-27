@@ -222,7 +222,7 @@ function viewLetters(app) {
   <a class="backlink" href="#/">→ الرئيسية</a>
   <div class="spread"><h1>الحروف <span class="en">A – Z</span></h1>${spk('ui_letters_intro', 'اسمع الشرح')}</div>
   <p class="muted">دوس على أي حرف تسمعه وتشوفه وتكتبه.</p>
-  <div class="grid">
+  <div class="grid" dir="ltr">
     ${LETTERS.map(l => `
       <a class="tile ${S.done[l.id] ? 'done' : ''}" href="#/letter/${l.id}">
         <span class="l">${l.up}${l.low}</span>
@@ -569,7 +569,7 @@ function buildQuestions(l) {
   qs.push({
     text: 'كلمة <span class="en">' + esc(l.word) + '</span> (' + esc(l.wordAr) + ') بتبدأ بحرف إيه؟',
     clip: l.id + '_q2',
-    opts: pick2.map(x => '<span class="en">' + x.up + '</span> ' + x.low),
+    opts: pick2.map(x => '<span class="ltr"><span class="en">' + x.up + '</span> ' + x.low + '</span>'),
     ans: pick2.indexOf(l),
     why: 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، وأول حرف فيها <span class="en">' + l.up + '</span> وصوته ' + esc(l.sound) + '.'
   });
@@ -579,7 +579,7 @@ function buildQuestions(l) {
     text: 'اسمع الصوت واختار الحرف الصح.',
     clip: l.id + '_p',
     auto: true,
-    opts: pick.map(x => '<span class="en">' + x.up + '</span> ' + x.low),
+    opts: pick.map(x => '<span class="ltr"><span class="en">' + x.up + '</span> ' + x.low + '</span>'),
     ans: pick.indexOf(l),
     why: 'الصوت ده بتاع حرف <span class="en">' + l.up + '</span> — ' + esc(l.sound) + '.'
   });
