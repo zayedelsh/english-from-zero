@@ -1,5 +1,5 @@
 /* إنجليزي من الصفر — offline cache */
-const CACHE = 'efz-v19';
+const CACHE = 'efz-v20';
 const FILES = [
  "index.html",
  "app.js",
@@ -46,17 +46,25 @@ async function ranged(req, cached) {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
+  const url = new URL(req.url);
+  const media = /\.(mp3|m4a|png|jpg|jpeg|svg|webp|woff2?)$/i.test(url.pathname);
   e.respondWith((async () => {
-    const cached = await caches.match(req, { ignoreSearch: true });
-    if (cached) return req.headers.get('range') ? ranged(req, cached) : cached;
+    // audio and images: cache first (they never change)
+    if (media) {
+      const cached = await caches.match(req, { ignoreSearch: true });
+      if (cached) return req.headers.get('range') ? ranged(req, cached) : cached;
+    }
+    // everything else (html, js, css, json): network first, cache only as offline fallback
     try {
-      const res = await fetch(req);
+      const res = await fetch(req, { cache: 'no-cache' });
       if (res && res.status === 200) {
         const c = await caches.open(CACHE);
         c.put(req, res.clone());
       }
       return res;
     } catch (err) {
+      const cached = (await caches.match(req)) || (await caches.match(req, { ignoreSearch: true }));
+      if (cached) return req.headers.get('range') ? ranged(req, cached) : cached;
       const idx = await caches.match('index.html');
       return idx || Response.error();
     }
