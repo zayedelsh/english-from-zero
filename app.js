@@ -1,0 +1,627 @@
+'use strict';
+/* إنجليزي من الصفر — letters course app */
+
+const KEY = 'efz.v1';
+const DAY = 86400000;
+const BOXES = [1, 3, 7, 14, 30];
+const GOAL = 50;
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------------- state ---------------- */
+function fresh() {
+  return { v: 1, xp: 0, done: {}, rev: {}, streak: { n: 0, last: null, best: 0 }, snd: true, today: { d: null, xp: 0 } };
+}
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY));
+    if (raw && raw.v === 1) return Object.assign(fresh(), raw);
+  } catch (e) { }
+  return fresh();
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+
+const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+
+/* ---------------- sound effects ---------------- */
+let actx = null;
+function fx(kind) {
+  if (!S.snd) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime;
+    const notes = kind === 'right' ? [[880, 0, .12], [1320, .1, .16]]
+      : kind === 'wrong' ? [[180, 0, .18]]
+        : kind === 'done' ? [[660, 0, .1], [880, .09, .1], [1180, .18, .2]]
+          : [[520, 0, .05]];
+    notes.forEach(([f, off, dur]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = kind === 'wrong' ? 'sawtooth' : 'square';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t + off);
+      g.gain.exponentialRampToValueAtTime(kind === 'wrong' ? .06 : .09, t + off + .01);
+      g.gain.exponentialRampToValueAtTime(.0001, t + off + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t + off); o.stop(t + off + dur + .02);
+    });
+  } catch (e) { }
+}
+
+/* ---------------- audio ---------------- */
+const player = new Audio();
+player.preload = 'auto';
+const mine = new Audio();
+
+function playClip(id) {
+  try {
+    player.pause();
+    player.currentTime = 0;
+    player.src = id + '.mp3';
+    const p = player.play();
+    if (p && p.catch) p.catch(() => toast('الصوت مش راضي يشتغل، جرب تاني'));
+  } catch (e) { }
+}
+
+/* ---------------- xp / streak ---------------- */
+function levelOf(xp) { return Math.floor(Math.sqrt(xp / 50)) + 1; }
+function levelStart(l) { return (l - 1) * (l - 1) * 50; }
+function levelEnd(l) { return l * l * 50; }
+
+function addXp(n, quiet) {
+  S.xp += n;
+  const d = dayKey();
+  if (!S.today || S.today.d !== d) S.today = { d: d, xp: 0 };
+  S.today.xp += n;
+  touchStreak();
+  save();
+  paintChips();
+  if (!quiet) toast('+' + n + ' نقطة');
+}
+
+function touchStreak() {
+  const d = dayKey();
+  if (S.streak.last === d) return;
+  const y = dayKey(new Date(Date.now() - DAY));
+  S.streak.n = (S.streak.last === y) ? S.streak.n + 1 : 1;
+  S.streak.last = d;
+  S.streak.best = Math.max(S.streak.best || 0, S.streak.n);
+}
+
+function paintChips() {
+  const cs = $('#chipStreak'), cx = $('#chipXp'), sb = $('#sndBtn');
+  if (cs) cs.innerHTML = '🔥 <b>' + S.streak.n + '</b>';
+  if (cx) cx.innerHTML = '⭐ <b>' + S.xp + '</b>';
+  if (sb) {
+    sb.textContent = S.snd ? '🔊' : '🔇';
+    sb.classList.toggle('off', !S.snd);
+  }
+}
+
+/* ---------------- toast ---------------- */
+let toastT = null;
+function toast(msg) {
+  const t = $('#toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* ---------------- helpers ---------------- */
+const byId = id => LETTERS.find(l => l.id === id);
+const nextLetter = () => LETTERS.find(l => !S.done[l.id]) || LETTERS[0];
+const doneCount = () => LETTERS.filter(l => S.done[l.id]).length;
+function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]]; } return r; }
+function others(id, n) { return shuffle(LETTERS.filter(l => l.id !== id)).slice(0, n); }
+
+function markDone(id) {
+  if (S.done[id]) return;
+  S.done[id] = Date.now();
+  if (!S.rev[id]) S.rev[id] = { box: 0, due: Date.now() + DAY };
+  addXp(20, true);
+  toast('خلصت الحرف! +20');
+  fx('done');
+}
+
+function schedule(id, ok) {
+  const now = Date.now();
+  const r = S.rev[id] || { box: 0, due: now };
+  if (ok) { r.box = Math.min((r.box || 0) + 1, BOXES.length - 1); r.due = now + BOXES[r.box] * DAY; }
+  else { r.box = 0; r.due = now + 10 * 60 * 1000; }
+  S.rev[id] = r;
+  save();
+}
+
+function dueNow() {
+  const now = Date.now();
+  return Object.keys(S.rev).filter(id => S.rev[id].due <= now && S.done[id]);
+}
+
+/* ---------------- router ---------------- */
+function route() {
+  const h = (location.hash || '#/').replace(/^#/, '');
+  const parts = h.split('/').filter(Boolean);
+  const app = $('#app');
+  window.scrollTo(0, 0);
+  if (parts[0] === 'letter' && parts[1]) return viewLetter(app, parts[1]);
+  if (parts[0] === 'letters') return viewLetters(app);
+  if (parts[0] === 'review') return viewReview(app);
+  if (parts[0] === 'me') return viewMe(app);
+  return viewHome(app);
+}
+window.addEventListener('hashchange', route);
+
+/* ---------------- home ---------------- */
+function viewHome(app) {
+  const nx = nextLetter();
+  const due = dueNow().length;
+  const lvl = levelOf(S.xp);
+  const pct = Math.min(100, Math.round(((S.today && S.today.d === dayKey() ? S.today.xp : 0) / GOAL) * 100));
+  const firstTime = doneCount() === 0;
+
+  app.innerHTML = `
+  <section class="hero">
+    <div class="spread">
+      <div>
+        <h1>${firstTime ? 'أهلًا بيك يا زايد 👋' : 'كمّل من حيث ما وقفت'}</h1>
+        <div class="muted">${firstTime ? 'نبدأ من أول حرف، واحدة واحدة.' : 'فاضل ' + (26 - doneCount()) + ' حرف في الكورس'}</div>
+      </div>
+      <div class="ring" style="--p:${pct}"><span>${pct}%</span></div>
+    </div>
+    <a class="btn" href="#/letter/${nx.id}">
+      ${firstTime ? 'نبدأ بالحرف ' : 'كمّل مع الحرف '}<span class="en">${nx.up}</span>
+    </a>
+  </section>
+
+  <section class="quick">
+    <a href="#/letters">🔤 الحروف
+      <span class="muted">${doneCount()} من 26 خلصوا</span></a>
+    <a href="#/review">🔁 مراجعة
+      <span class="muted">${due ? due + ' مستنيينك' : 'مفيش حاجة مستنية'}</span></a>
+    <a href="#/me">⭐ تقدمي
+      <span class="muted">المستوى ${lvl} · ${S.xp} نقطة</span></a>
+    <a href="#/letter/${nx.id}">🎧 اسمع الحرف
+      <span class="muted">صوت وصورة</span></a>
+  </section>
+
+  <section class="card">
+    <div class="spread">
+      <div><b>هدف النهاردة</b><div class="muted">${S.today && S.today.d === dayKey() ? S.today.xp : 0} من ${GOAL} نقطة</div></div>
+      <div class="muted">🔥 ${S.streak.n} يوم ورا بعض</div>
+    </div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <p class="muted">${pct >= 100 ? 'وصلت هدف النهاردة، برافو عليك!' : 'كل شوية صغير بيجمع. عشر دقايق كل يوم كفاية.'}</p>
+  </section>`;
+}
+
+/* ---------------- letters ---------------- */
+function viewLetters(app) {
+  app.innerHTML = `
+  <a class="backlink" href="#/">→ الرئيسية</a>
+  <h1>الحروف <span class="en">A – Z</span></h1>
+  <p class="muted">دوس على أي حرف تسمعه وتشوفه وتكتبه.</p>
+  <div class="grid">
+    ${LETTERS.map(l => `
+      <a class="tile ${S.done[l.id] ? 'done' : ''}" href="#/letter/${l.id}">
+        <span class="l">${l.up}${l.low}</span>
+        <span class="s">${esc(l.name)}</span>
+      </a>`).join('')}
+  </div>`;
+}
+
+/* ---------------- letter page ---------------- */
+function viewLetter(app, id) {
+  const l = byId(id);
+  if (!l) { location.hash = '#/letters'; return; }
+  const i = LETTERS.findIndex(x => x.id === id);
+  const prev = LETTERS[i - 1], next = LETTERS[i + 1];
+
+  app.innerHTML = `
+  <a class="backlink" href="#/letters">→ كل الحروف</a>
+  <section class="card">
+    <div class="letterhead">
+      <div class="bigletter">${l.up}<span class="low">${l.low}</span></div>
+      <div class="names">
+        <div class="nm">اسمه: ${esc(l.name)}</div>
+        <div class="sd">صوته: ${esc(l.sound)}</div>
+      </div>
+    </div>
+    <div class="audio-row">
+      <button class="btn" id="playFull" type="button">🎧 اسمع الحرف</button>
+      <button class="btn ghost" id="playShort" type="button">🔉 الصوت بس</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>إزاي تنطقه</h2>
+    <p>${esc(l.mouth)}</p>
+    <p class="muted">مثال: <span class="en">${esc(l.word)}</span> — ${esc(l.wordAr)}</p>
+  </section>
+
+  <section class="card">
+    <h2>اكتبه بإيدك</h2>
+    <div class="write-tabs">
+      <button class="tab on" data-case="up" type="button">كابيتال <span class="en">${l.up}</span></button>
+      <button class="tab" data-case="low" type="button">سمول <span class="en">${l.low}</span></button>
+    </div>
+    <svg class="writer" id="writer" viewBox="0 0 100 110" role="img" aria-label="طريقة كتابة الحرف"></svg>
+    <div class="btn-row">
+      <button class="btn ghost small" id="replayWrite" type="button">▶️ اكتبها تاني</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>سجّل صوتك وقارن</h2>
+    <p class="muted">اسمع الحرف الأول، وبعدين سجّل صوتك، وبعدين قارن.</p>
+    <div class="mic-row">
+      <button class="btn rec" id="recBtn" type="button">🎙️ سجّل</button>
+      <button class="btn ghost" id="myBtn" type="button" disabled>▶️ اسمع نفسك</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost small" id="cmpBtn" type="button" disabled>🔁 قارن: الحرف وبعدين صوتي</button>
+    </div>
+    <p class="muted" id="recHint">لو المتصفح سألك تسمح بالميكروفون، اختار سماح.</p>
+  </section>
+
+  <section class="card" id="quizCard">
+    <h2>أسئلة الحرف</h2>
+    <div id="quiz"></div>
+  </section>
+
+  <div class="btn-row">
+    ${prev ? `<a class="btn ghost small" href="#/letter/${prev.id}">→ ${prev.up}</a>` : ''}
+    ${next ? `<a class="btn small" href="#/letter/${next.id}">${next.up} →</a>` : `<a class="btn small" href="#/review">المراجعة →</a>`}
+  </div>`;
+
+  $('#playFull').onclick = () => { fx('tap'); playClip(l.id); };
+  $('#playShort').onclick = () => { fx('tap'); playClip(l.id + '_s'); };
+
+  /* writing */
+  const svg = $('#writer');
+  let curCase = 'up';
+  const draw = () => mountWriter(svg, curCase === 'up' ? l.pu : l.pl);
+  $$('.tab', app).forEach(t => t.onclick = () => {
+    $$('.tab', app).forEach(x => x.classList.remove('on'));
+    t.classList.add('on');
+    curCase = t.dataset.case;
+    draw();
+    if (!/noanim/.test(location.search)) animatePath(svg);
+  });
+  $('#replayWrite').onclick = () => { fx('tap'); animatePath(svg); };
+  draw();
+  /* animate the writing when the card is actually on screen */
+  const playWrite = () => { if (!/noanim/.test(location.search)) animatePath(svg); };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => {
+      es.forEach(e => { if (e.isIntersecting) { io.disconnect(); playWrite(); } });
+    }, { threshold: .35 });
+    io.observe(svg);
+  } else { setTimeout(playWrite, 500); }
+
+  /* mic */
+  mountMic(l);
+
+  /* quiz */
+  mountQuiz($('#quiz'), l);
+}
+
+/* ---------------- writing animation ---------------- */
+function mountWriter(svg, d) {
+  const sub = d.split('M').filter(Boolean);
+  const starts = sub.map(s => {
+    const nums = s.trim().match(/-?\d+(\.\d+)?/g) || [];
+    return { x: parseFloat(nums[0]), y: parseFloat(nums[1]) };
+  });
+  svg.innerHTML = `
+    <g stroke="#e6eeec" stroke-width=".8" stroke-dasharray="2 2">
+      <line x1="8" y1="10" x2="92" y2="10"/>
+      <line x1="8" y1="45" x2="92" y2="45"/>
+      <line x1="8" y1="90" x2="92" y2="90"/>
+      <line x1="8" y1="100" x2="92" y2="100"/>
+    </g>
+    <path d="${d}" fill="none" stroke="#e9f2f0" stroke-width="7"
+      stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="ink" d="${d}" fill="none" stroke="#0f766e" stroke-width="6"
+      stroke-linecap="round" stroke-linejoin="round"/>
+    ${starts.map((p, k) => `<g><circle cx="${p.x}" cy="${p.y}" r="4.6" fill="#f59e0b"/>
+      <text x="${p.x}" y="${p.y - 7}" font-size="8" text-anchor="middle" fill="#b45309"
+        font-family="Arial" font-weight="bold">${k + 1}</text></g>`).join('')}
+    <circle class="pen" r="4" fill="#0f1c1a" opacity="0"/>
+  `;
+  const p = svg.querySelector('.ink');
+  p.style.strokeDasharray = 'none';
+  p.style.strokeDashoffset = '0';
+}
+
+function animatePath(svg) {
+  const p = svg.querySelector('.ink');
+  const pen = svg.querySelector('.pen');
+  if (!p) return;
+  const len = p.getTotalLength();
+  if (!len) return;
+  const dur = Math.min(3800, Math.max(1500, len * 24));
+  p.style.strokeDasharray = len;
+  p.style.strokeDashoffset = len;
+  const t0 = performance.now();
+  cancelAnimationFrame(svg._raf || 0);
+  const step = t => {
+    const k = Math.min(1, (t - t0) / dur);
+    p.style.strokeDashoffset = len * (1 - k);
+    const pt = p.getPointAtLength(len * k);
+    pen.setAttribute('cx', pt.x);
+    pen.setAttribute('cy', pt.y);
+    pen.setAttribute('opacity', k < 1 ? 1 : 0);
+    if (k < 1) svg._raf = requestAnimationFrame(step);
+    else { p.style.strokeDasharray = 'none'; p.style.strokeDashoffset = '0'; }
+  };
+  svg._raf = requestAnimationFrame(step);
+}
+
+/* ---------------- microphone ---------------- */
+let recStream = null, recChunks = [], recUrl = null, recFor = null, recorder = null;
+
+function mountMic(l) {
+  const btn = $('#recBtn'), myBtn = $('#myBtn'), cmp = $('#cmpBtn'), hint = $('#recHint');
+  const reset = () => { myBtn.disabled = !recUrl || recFor !== l.id; cmp.disabled = myBtn.disabled; };
+
+  btn.onclick = async () => {
+    fx('tap');
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      hint.textContent = 'المتصفح ده مش بيسجل صوت. جرب تفتح الصفحة في كروم.';
+      return;
+    }
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      hint.textContent = 'محتاج تسمح بالميكروفون من إعدادات المتصفح.';
+      return;
+    }
+    recChunks = [];
+    recorder = new MediaRecorder(recStream);
+    recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    recorder.onstop = () => {
+      const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
+      if (recUrl) URL.revokeObjectURL(recUrl);
+      recUrl = URL.createObjectURL(blob);
+      recFor = l.id;
+      btn.textContent = '🎙️ سجّل تاني';
+      btn.classList.remove('on');
+      hint.textContent = 'تسجيلك جاهز، اسمعه وقارنه بالحرف.';
+      reset();
+      try { recStream.getTracks().forEach(t => t.stop()); } catch (e) { }
+    };
+    recorder.start();
+    btn.textContent = '⏹️ خلاص';
+    btn.classList.add('on');
+    hint.textContent = 'بتسجل… قول الحرف وبعدين دوس خلاص.';
+  };
+
+  myBtn.onclick = () => { if (!recUrl) return; fx('tap'); mine.pause(); mine.currentTime = 0; mine.src = recUrl; mine.play().catch(() => { }); };
+  cmp.onclick = () => {
+    if (!recUrl) return;
+    fx('tap');
+    player.pause(); player.currentTime = 0; player.src = l.id + '_s.mp3';
+    player.onended = () => { setTimeout(() => { mine.pause(); mine.currentTime = 0; mine.src = recUrl; mine.play().catch(() => { }); }, 450); };
+    player.play().catch(() => { });
+  };
+  reset();
+}
+
+/* ---------------- quiz ---------------- */
+function mountQuiz(box, l) {
+  const qs = buildQuestions(l);
+  let idx = 0, right = 0;
+
+  function render() {
+    if (idx >= qs.length) {
+      box.innerHTML = `<p class="why ok">خلصت أسئلة الحرف ${l.up} ${right === qs.length ? 'كلها صح! 🎉' : '(' + right + ' من ' + qs.length + ')'}</p>`;
+      if (right >= qs.length - 1) markDone(l.id);
+      else { schedule(l.id, false); toast('اللي غلطت فيه هيرجعلك في المراجعة'); }
+      return;
+    }
+    const q = qs[idx];
+    box.innerHTML = `<div class="q">
+      <div class="qt">${q.text}</div>
+      ${q.audio ? '<button class="btn ghost small" type="button" id="hearBtn" style="display:inline-flex;width:auto;min-height:40px;padding:4px 14px;margin:4px 0 8px">🔉 اسمع</button>' : ''}
+      <div id="opts"></div>
+      <div class="why" id="why"></div>
+    </div>`;
+    if (q.audio) {
+      const hb = $('#hearBtn', box);
+      if (hb) hb.onclick = () => { fx('tap'); playClip(q.audio); };
+      playClip(q.audio);
+    }
+    const opts = $('#opts', box);
+    q.opts.forEach((o, k) => {
+      const b = document.createElement('button');
+      b.className = 'opt';
+      b.type = 'button';
+      b.innerHTML = o;
+      b.onclick = () => answer(k, q, opts);
+      opts.appendChild(b);
+    });
+  }
+
+  function answer(k, q, opts) {
+    const good = k === q.ans;
+    $$('.opt', opts).forEach((b, i) => {
+      b.disabled = true;
+      if (i === q.ans) b.classList.add('right');
+      else if (i === k) b.classList.add('wrong');
+    });
+    const why = $('#why', box);
+    why.textContent = q.why;
+    why.className = 'why ' + (good ? 'ok' : 'no');
+    if (good) { right++; addXp(10, true); fx('right'); }
+    else { schedule(l.id, false); fx('wrong'); }
+    idx++;
+    setTimeout(render, good ? 900 : 1800);
+  }
+
+  render();
+}
+
+function buildQuestions(l) {
+  const qs = [];
+  const wrongSounds = others(l.id, 2).map(x => x.sound);
+  const soundOpts = shuffle([l.sound, ...wrongSounds]);
+  qs.push({
+    text: 'إيه صوت الحرف <span class="en">' + l.up + '</span>؟',
+    opts: soundOpts.map(s => esc(s)),
+    ans: soundOpts.indexOf(l.sound),
+    why: 'صوت <span class="en">' + l.up + '</span> هو ' + esc(l.sound) + '.'
+  });
+
+  const tf = Math.random() < 0.65;
+  const x = others(l.id, 1)[0];
+  const askLetter = tf ? l : x;
+  qs.push({
+    text: 'كلمة <span class="en">' + esc(l.word) + '</span> بتبدأ بحرف <span class="en">' + askLetter.up + '</span>؟',
+    opts: ['صح', 'غلط'],
+    ans: tf ? 0 : 1,
+    why: tf ? 'أيوه، ' + esc(l.word) + ' = ' + esc(l.wordAr) + '، وأول صوت فيها هو ' + esc(l.sound) + '.'
+      : 'لأ، ' + esc(l.word) + ' بتبدأ بحرف ' + esc(l.up) + '، وصوته ' + esc(l.sound) + '.'
+  });
+
+  const pick = shuffle([l, ...others(l.id, 2)]);
+  qs.push({
+    text: 'اسمع الصوت ده واختار الحرف الصح.',
+    audio: l.id + '_s',
+    opts: pick.map(x => '<span class="en">' + x.up + '</span> ' + x.low),
+    ans: pick.indexOf(l),
+    why: 'الصوت ده بتاع حرف ' + l.up + ' — ' + esc(l.sound) + '.'
+  });
+  return qs;
+}
+
+/* ---------------- review ---------------- */
+function viewReview(app) {
+  const due = dueNow();
+  const learned = LETTERS.filter(l => S.done[l.id]);
+  if (!learned.length) {
+    app.innerHTML = `<a class="backlink" href="#/">→ الرئيسية</a>
+      <h1>مراجعة</h1>
+      <section class="card"><p>لسه مخلصتش حروف. خلص أول حرف وبعدها المراجعة هتشتغل لوحدها.</p>
+      <a class="btn" href="#/letter/${LETTERS[0].id}">نبدأ بالحرف A</a></section>`;
+    return;
+  }
+  const queue = due.length ? due : shuffle(learned.map(l => l.id)).slice(0, Math.min(5, learned.length));
+  const title = due.length ? 'مستنيينك ' + due.length + ' حرف' : 'مراجعة سريعة';
+
+  app.innerHTML = `<a class="backlink" href="#/">→ الرئيسية</a>
+    <h1>مراجعة</h1>
+    <p class="muted">${due.length ? 'دول حروف حان وقت مراجعتهم.' : 'مفيش حاجة مستنية، دي مراجعة زيادة عشان تثبّت.'}</p>
+    <section class="card"><h2>${title}</h2><div id="rev"></div></section>`;
+
+  let i = 0, ok = 0;
+  const box = $('#rev');
+  const step = () => {
+    if (i >= queue.length) {
+      box.innerHTML = `<p class="why ok">خلصت المراجعة: ${ok} من ${queue.length} صح.</p>
+        <div class="btn-row"><a class="btn" href="#/">تمام</a><a class="btn ghost" href="#/review">مرة كمان</a></div>`;
+      if (ok) fx('done');
+      return;
+    }
+    const l = byId(queue[i]);
+    const pick = shuffle([l, ...others(l.id, 2)]);
+    box.innerHTML = `<div class="q">
+      <div class="qt">اسمع واختار الحرف (${i + 1} من ${queue.length})
+        <button class="btn ghost small" type="button" id="hear" style="display:inline-flex;width:auto;min-height:38px;padding:4px 12px;margin:6px 0">🔉 اسمع</button>
+      </div>
+      <div id="opts"></div><div class="why" id="why"></div></div>`;
+    $('#hear', box).onclick = () => playClip(l.id + '_s');
+    playClip(l.id + '_s');
+    const opts = $('#opts', box);
+    pick.forEach((x, k) => {
+      const b = document.createElement('button');
+      b.className = 'opt'; b.type = 'button';
+      b.innerHTML = '<span class="en">' + x.up + '</span> ' + x.low;
+      b.onclick = () => {
+        const good = x.id === l.id;
+        $$('.opt', opts).forEach((bb, j) => {
+          bb.disabled = true;
+          if (pick[j].id === l.id) bb.classList.add('right');
+          else if (j === k) bb.classList.add('wrong');
+        });
+        $('#why', box).textContent = good ? 'صح، ده حرف ' + l.up + '.' : 'لأ، ده كان حرف ' + l.up + '.';
+        $('#why', box).className = 'why ' + (good ? 'ok' : 'no');
+        if (good) { ok++; addXp(5, true); fx('right'); } else fx('wrong');
+        schedule(l.id, good);
+        i++;
+        setTimeout(step, good ? 800 : 1700);
+      };
+      opts.appendChild(b);
+    });
+  };
+  step();
+}
+
+/* ---------------- progress ---------------- */
+function viewMe(app) {
+  const lvl = levelOf(S.xp);
+  const start = levelStart(lvl), end = levelEnd(lvl);
+  const pct = Math.min(100, Math.round(((S.xp - start) / Math.max(1, end - start)) * 100));
+  const done = doneCount();
+  const badges = [
+    { ic: '🌱', t: 'أول حرف', on: done >= 1 },
+    { ic: '🔥', t: '3 أيام ورا بعض', on: S.streak.best >= 3 },
+    { ic: '💪', t: '10 حروف', on: done >= 10 },
+    { ic: '🏅', t: 'نص الكورس', on: done >= 13 },
+    { ic: '🎯', t: '100 نقطة', on: S.xp >= 100 },
+    { ic: '🏆', t: 'كل الحروف', on: done >= 26 }
+  ];
+  app.innerHTML = `<a class="backlink" href="#/">→ الرئيسية</a>
+  <h1>تقدمي</h1>
+  <section class="card">
+    <div class="spread"><b>المستوى ${lvl}</b><span class="muted">${S.xp} نقطة</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <p class="muted">فاضل ${Math.max(0, end - S.xp)} نقطة للمستوى ${lvl + 1}.</p>
+  </section>
+  <section class="card">
+    <div class="spread"><b>الحروف</b><span class="muted">${done} من 26</span></div>
+    <div class="bar"><i style="width:${Math.round(done / 26 * 100)}%"></i></div>
+    <div class="spread" style="margin-top:10px"><b>أطول سلسلة</b><span class="muted">🔥 ${S.streak.best || 0} يوم</span></div>
+    <div class="spread" style="margin-top:6px"><b>سلسلة دلوقتي</b><span class="muted">🔥 ${S.streak.n} يوم</span></div>
+  </section>
+  <section class="card">
+    <h2>الأوسمة</h2>
+    <div class="badges">${badges.map(b => `<div class="badge ${b.on ? 'on' : ''}"><span class="ic">${b.ic}</span>${b.t}</div>`).join('')}</div>
+  </section>
+  <section class="card">
+    <h2>الصوت</h2>
+    <p class="muted">صوت التمارين والأسئلة بيتحكم فيه من زرار الصوت فوق.</p>
+    <button class="btn ghost small" id="reset" type="button">ابدأ من الأول (يمسح التقدم)</button>
+  </section>`;
+
+  $('#reset').onclick = () => {
+    if (!confirm('متأكد؟ هيمسح كل تقدمك.')) return;
+    S = fresh();
+    save();
+    paintChips();
+    toast('بدأنا من الأول');
+    location.hash = '#/';
+    route();
+  };
+}
+
+/* ---------------- boot ---------------- */
+$('#sndBtn').onclick = () => {
+  S.snd = !S.snd;
+  save();
+  paintChips();
+  if (S.snd) fx('tap');
+};
+paintChips();
+route();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+}
