@@ -744,4 +744,4 @@ const S1_TEXT = {
  "s1_l24_test": "أسئلة الدرس. خمس أسئلة على الصوت والكلمة والجملة. جاوب على راحتك، والتصحيح هيجيلك على طول.",
  "s1_l24_end": "خلصت الدرس 24. ده آخر درس في المرحلة."
 };
-const S1_RELEASED = 1;   // lessons built and released so far
+const S1_RELEASED = 24;   // lessons built and released so far

@@ -190,7 +190,7 @@ function viewReading(app) {
         return `<a class="lrow ${done ? 'done' : ''} ${open ? '' : 'locked'}" ${open ? `href="#/lesson/${l.n}"` : ''}>
           <span class="lnum">${done ? '✓' : l.n}</span>
           <span class="ltxt"><b>${esc(l.title)}</b><span class="muted">${l.words.length} كلمات · ${l.sents.length} جمل</span></span>
-          <span class="lgo">${open ? (done ? 'مراجعة' : 'ابدأ') : 'قريب'}</span>
+          <span class="lgo">${done ? 'مراجعة' : open ? 'ابدأ' : (l.n <= S1_RELEASED ? 'بعد الدرس ' + (l.n - 1) : 'قريب')}</span>
         </a>`;
       }).join('')}
     </div>
@@ -315,6 +315,7 @@ function viewLesson(app, n) {
         <div class="btn-row"><button class="btn" id="check" type="button">صحّح</button></div>
         <div class="why" id="why"></div>
       </section>`, 6);
+    if (hasClip(wordClip(w))) { playClip(wordClip(w)); setTimeout(() => playClip(wordClip(w)), 2600); }
     const check = () => {
       const v = ($('#ans').value || '').trim().toLowerCase();
       const ok = v === w;
