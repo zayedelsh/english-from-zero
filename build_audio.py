@@ -47,6 +47,18 @@ async def main(limit):
         letter = cid.split("_")[0]
         parts, ok = [], True
         for voice, text in segs:
+            if voice == "AR":
+                src = os.path.join("/downloads/voice", text + ".mp3")
+                if not os.path.exists(src):
+                    ok = False; break
+                p = os.path.join(CACHE, "ar_" + text + ".mp3")
+                if not os.path.exists(p):
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src,
+                                    "-af", "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
+                                           "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse",
+                                    "-ac", "1", "-ar", "24000", "-b:a", "48k", p], capture_output=True)
+                parts.append(p)
+                continue
             if voice in ("EN", "EN2", "ENW"):
                 if voice == "EN": p = os.path.join("en", "en_%s.mp3" % letter)
                 elif voice == "EN2": p = os.path.join("en2", "en2_%s.mp3" % letter)

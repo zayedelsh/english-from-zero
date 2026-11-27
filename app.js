@@ -280,7 +280,9 @@ function viewLetter(app, id) {
     <svg class="writer" id="writer" viewBox="0 0 100 112" role="img" aria-label="طريقة كتابة الحرف"></svg>
     <div class="btn-row">
       <button class="btn ghost small" id="replayWrite" type="button">▶️ اكتبها تاني</button>
+      ${spk('hw_pen', 'اسمع طريقة مسك القلم')}
     </div>
+    <div class="hwsteps" id="hwsteps"></div>
   </section>
 
   <section class="card">
@@ -315,10 +317,21 @@ function viewLetter(app, id) {
   const svg = $('#writer');
   let curCase = 'up';
   const draw = () => mountWriter(svg, curCase === 'up' ? l.pu : l.pl);
+  const renderSteps = () => {
+    const steps = (curCase === 'up' ? l.hwu : l.hwl) || [];
+    const box = $('#hwsteps');
+    if (!box) return;
+    box.innerHTML = `
+      <div class="spread"><b>اكتبها خطوة خطوة</b>${spk('hw_' + l.id + '_' + curCase, 'اسمع الخطوات')}</div>
+      <ol class="steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="check"><b>اتأكد إنك كتبته صح:</b> ${esc(l.hwc || '')}</div>`;
+  };
+  renderSteps();
   $$('.tab', app).forEach(t => t.onclick = () => {
     $$('.tab', app).forEach(x => x.classList.remove('on'));
     t.classList.add('on');
     curCase = t.dataset.case;
+    renderSteps();
     draw();
     if (!/noanim/.test(location.search)) animateWriter(svg);
   });

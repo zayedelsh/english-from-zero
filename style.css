@@ -250,3 +250,7 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .navrow .btn{direction:ltr}
 
 .hint.note{background:#f1f8f6;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.hwsteps{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.steps{margin:8px 0;padding-inline-start:22px;line-height:1.9}
+.steps li{margin-bottom:2px}
+.check{background:#f1f8f6;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:15px;line-height:1.8}

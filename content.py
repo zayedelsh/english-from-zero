@@ -5,9 +5,11 @@ Emits:
   data.js   - the letter table used by the site
   clips.json - [{id, segs:[[voice,text],...]}]  voice: ar | en
 """
-import json, os
+import json, os, re
+from hw_text import HW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+VOICE_LIST = '/downloads/voice-list.json'
 L = []
 def add(**kw): L.append(kw)
 
@@ -187,6 +189,20 @@ FIX = {
  'z': dict(ipa='/z/', sound='زززز', name='زي'),
 }
 
+REPL = [
+ ("(حط إيدك على رقبتك هتحس بهزة)", "حط إيدك على رقبتك وهتحس بهزة"),
+ ("(سنان فوق على الشفة اللي تحت)", "سنان فوق على الشفة اللي تحت"),
+ ("(زي لما الدكتور يقولك: قول آه)", "زي لما الدكتور يقولك قول آه"),
+ ("وأضيق من E.", "وأضيق من الإي."),
+ ("زي C بالظبط:", "زي السي بالظبط:"),
+ ("زي F بالظبط", "زي الإف بالظبط"),
+ ("Q دايمًا جنب U.", "والكيو دايمًا بييجي معاه اليو."),
+ ("X في آخر الكلمة غالبًا (box, fox).", "الإكس بييجي في آخر الكلمة غالبًا، زي بوكس وفوكس."),
+ ("كلمة box بتنتهي بحرف إيه؟", "الكلمة دي بتنتهي بحرف إيه؟"),
+ ("صوته آ قصيرة زي في octopus.", "صوته آ قصيرة زي في كلمة أخطبوط."),
+ ("زي في octopus.", "زي في كلمة أخطبوط."),
+]
+
 NO_SOUND = {'b','d','g','j','p'}   # no clean isolated sound: name + word instead
 
 CHEER = ['برافو عليك!', 'تحفة!', 'إنت شاطر!', 'كمل كده!', 'جميل أوي!']
@@ -212,11 +228,11 @@ def clips_for(i, e):
         e['id']: full,
         e['id'] + '_m': mouth,
         e['id'] + '_h': [('ar', f"صوته {e['sound']}.")],
-        e['id'] + '_s': [('ar', 'اسمع الاسم والكلمة.')] + [('EN', '')] if ns else short,
+        e['id'] + '_s': [('ar', 'اسمع الصوت والكلمة.'), ('EN', '')] if ns else short,
         e['id'] + '_p': [('ENW', '')] if ns else sound,
         e['id'] + '_q1': q1,
         e['id'] + '_q2': q2,
-        e['id'] + '_q3': ([('ar', 'اسمع الكلمة دي واختار الحرف اللي بتبدأ بيه.'), ('ENW', '')] if ns else q3),
+        e['id'] + '_q3': ([('ar', 'اسمع الصوت والكلمة.'), ('ENW', '')] if ns else q3),
     }
     if e['id'] == 'x':
         out['x_q2e'] = [('ar', f"كلمة {e['word']} بتنتهي بحرف إيه؟")]
@@ -256,9 +272,37 @@ def main():
             'mouth': e['mouth'], 'pu': STROKES[e['id']][0], 'pl': STROKES[e['id']][1],
             's2': e.get('s2'), 'w2': e.get('w2'), 'w2ar': e.get('w2ar'),
             'ns': e['id'] in NO_SOUND,
+            'hwu': HW[e['id']]['up'], 'hwl': HW[e['id']]['low'], 'hwc': HW[e['id']]['check'],
         })
         clips.update(clips_for(i, e))
     clips.update(UI)
+
+    # every Arabic segment is addressed by the id of the owner's own recording
+    rows = json.load(open(VOICE_LIST, encoding='utf-8'))
+    bytext = {r['text']: r['id'] for r in rows}
+    def clean(t):
+        for a, b in REPL:
+            t = t.replace(a, b)
+        m = re.match(r'^الإجابة الصح: صوت (.+?) هو (.+?)\. وكلمة (.+?) معناها (.+?)\.$', t)
+        if m:
+            t = "الإجابة الصح: صوت %s هو %s. والكلمة دي معناها %s." % (m.group(1), m.group(2), m.group(4))
+        return t
+    unmapped = []
+    for cid, segs in clips.items():
+        out = []
+        for v, t in segs:
+            if v == 'ar':
+                cidv = bytext.get(clean(t.strip()))
+                if not cidv:
+                    unmapped.append((cid, t)); out.append((v, t))
+                else:
+                    out.append(('AR', cidv))
+            else:
+                out.append((v, t))
+        clips[cid] = out
+    if unmapped:
+        print('UNMAPPED', len(unmapped), unmapped[:3])
+        raise SystemExit('voice list does not cover every Arabic line')
 
     with open(os.path.join(HERE, 'data.js'), 'w', encoding='utf-8') as f:
         f.write('// data.js — letter table\nconst LETTERS = ')
