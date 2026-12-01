@@ -129,14 +129,9 @@ const doneCount = () => LETTERS.filter(l => S.done[l.id]).length;
 function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]]; } return r; }
 function others(id, n) {
   // once he has learned 3+ letters, distractors come from letters he has already met
-  const pool = LETTERS.filter(l => l.id !== id);
-  const known = pool.filter(l => S.done[l.id]);
-  const src = known.length >= 3 ? known : pool;
-  const out = shuffle(src).slice(0, n);
-  if (out.length < n) {
-    for (const l of shuffle(pool)) { if (out.length >= n) break; if (!out.includes(l)) out.push(l); }
-  }
-  return out;
+  const cur = LETTERS.findIndex(l => l.id === id);
+  const src = LETTERS.filter((l, i) => l.id !== id && (S.done[l.id] || i < cur));
+  return shuffle(src).slice(0, n);
 }
 const hasClip = id => (typeof AUDIO_IDS === 'undefined') ? true : AUDIO_IDS.indexOf(id) >= 0;
 const spk = (clip, label) => hasClip(clip) ? `<button class="spk" type="button" data-clip="${clip}" aria-label="${label || 'اسمع'}">🔊</button>` : '';
@@ -202,7 +197,7 @@ function viewLesson(app, n) {
   if (!l || !lessonUnlocked(n)) { location.hash = '#/reading'; return; }
   const p = 's1_l' + String(n).padStart(2, '0');
   let step = 0, right = 0;
-  const totalSteps = 6;
+  const totalSteps = 7;
 
   const shell = (body, sec) => `
     <a class="backlink" href="#/reading">→ كل الدروس</a>
@@ -318,7 +313,7 @@ function viewLesson(app, n) {
     if (hasClip(wordClip(w))) { playClip(wordClip(w)); setTimeout(() => playClip(wordClip(w)), 2600); }
     const check = () => {
       const v = ($('#ans').value || '').trim().toLowerCase();
-      const ok = v === w;
+      const ok = v === w.toLowerCase();
       const why = $('#why');
       why.className = 'why ' + (ok ? 'ok' : 'no');
       why.innerHTML = ok
@@ -335,7 +330,7 @@ function viewLesson(app, n) {
   function quiz() {
     const qs = [];
     const w = l.words;
-    const ALLW = Array.from(new Set(STAGE1.flatMap(x => x.words)));
+    const ALLW = Array.from(new Set(STAGE1.filter(x => x.n <= n).flatMap(x => x.words)));
     const rime = x => x.slice(-2).toLowerCase();
     const first = x => x[0].toLowerCase();
     const distr = (target, n) => shuffle(ALLW.filter(x => x !== target && first(x) !== first(target))).slice(0, n);
@@ -380,7 +375,7 @@ function viewLesson(app, n) {
           ${q.show ? `<div class="row"><b class="en">${esc(q.show)}</b></div>` : ''}
           <div class="optlist" dir="ltr">${q.opts.map((o, k) => `<button class="opt en" type="button" data-k="${k}">${esc(o)}</button>`).join('')}</div>
           <div class="why" id="why"></div>
-        </section>`, 6);
+        </section>`, 7);
       $$('.opt', app).forEach(b => b.onclick = () => {
         const k = +b.dataset.k, ok = k === q.ans;
         $$('.opt', app).forEach(x => { x.disabled = true; if (+x.dataset.k === q.ans) x.classList.add('right'); else if (x === b) x.classList.add('wrong'); });
@@ -767,22 +762,11 @@ function mountQuiz(box, l, next) {
       box.innerHTML = `<div class="finish">
         <div class="finish-emoji">🎉</div>
         <p class="why ok">خلصت الحرف ${l.up}! ${right} من ${qs.length} صح.</p>
-        <p class="muted">يلا نكمّل الحرف اللي بعده…</p>
-        <div class="bar"><i id="countBar" style="width:100%"></i></div>
         <div class="btn-row">
           <a class="btn" href="#/letter/${nxt.id}">${nxt.up} →</a>
-          <button class="btn ghost" type="button" id="stayBtn">استنى</button>
         </div>
       </div>`;
       playClip('ui_next');
-      let left = 5;
-      const bar = $('#countBar', box);
-      const t = setInterval(() => {
-        left -= 0.1;
-        if (bar) bar.style.width = Math.max(0, left / 5 * 100) + '%';
-        if (left <= 0) { clearInterval(t); location.hash = '#/letter/' + nxt.id; }
-      }, 100);
-      $('#stayBtn', box).onclick = () => { clearInterval(t); if (bar) bar.style.width = '0%'; };
       return;
     }
     const q = qs[idx];
@@ -863,7 +847,8 @@ function buildQuestions(l) {
   });
 
   const sameSound = new Set([l.sound]);
-  const pickPool = shuffle(LETTERS.filter(x => x.id !== l.id && !sameSound.has(x.sound)));
+  const taughtIdx = LETTERS.findIndex(x => x.id === l.id);
+  const pickPool = shuffle(LETTERS.filter((x, i) => x.id !== l.id && !sameSound.has(x.sound) && (S.done[x.id] || i < taughtIdx)));
   const pick = shuffle([l, ...pickPool.slice(0, 2)]);
   qs.push({
     text: 'اسمع الصوت واختار الحرف الصح.',

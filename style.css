@@ -244,7 +244,7 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .tile .s{font-family:inherit}
 [dir="ltr"],.ltr{direction:ltr;unicode-bidi:isolate}
 
-.ver{font-size:11px;color:#9ab3ae;margin-right:6px;direction:ltr;unicode-bidi:isolate}
+.ver{display:none;font-size:11px;color:#9ab3ae;margin-right:6px;direction:ltr;unicode-bidi:isolate}
 
 .navrow{direction:ltr}
 .navrow .btn{direction:ltr}
