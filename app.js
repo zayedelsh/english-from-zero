@@ -175,23 +175,53 @@ const wordClip = w => 'w_' + w;
 const sentClip = s => 's_' + s.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).join('_').slice(0, 40);
 
 function viewReading(app) {
+  const UNITS = [[1,4,'الوحدة 1','صوت أ القصيرة','🐱','c-green'],[5,8,'الوحدة 2','صوت إ القصيرة (e)','🛏️','c-blue'],[9,12,'الوحدة 3','صوت إ المرتخية (i)','🐷','c-gold'],[13,16,'الوحدة 4','صوت آ القصيرة (o)','🦊','c-purple'],[17,20,'الوحدة 5','صوت أ المرتخية (u)','☀️','c-green'],[21,24,'الوحدة 6','كلمات للحفظ وأول جمل','📝','c-blue']];
   app.innerHTML = `
   <a class="backlink" href="#/">→ الرئيسية</a>
-  <div class="spread"><h1>كورس القراءة</h1>${spk('s1_intro', 'اسمع المقدمة')}</div>
-  <p class="muted">المرحلة الأولى: الأصوات القصيرة وأول كلمات إنجليزي.</p>
-  <section class="card">
-    <div class="spread"><h2>المرحلة الأولى</h2><span class="pill">${readDone()} من ${STAGE1.length}</span></div>
-    <div class="lessonlist">
-      ${STAGE1.map(l => {
+  <div class="spread"><h1>القراءة <span class="en">Reading</span></h1>${spk('s1_intro', 'اسمع المقدمة')}</div>
+  <p class="muted">${readDone()} من ${STAGE1.length} درس خلصوا.</p>
+  ${UNITS.map(u => {
+    const ls = STAGE1.filter(l => l.n >= u[0] && l.n <= u[1]);
+    const dn = ls.filter(l => S.read[l.n]).length;
+    return `<section class="card unit">
+      <div class="unithead"><div class="icon c-small ${u[5]}"><span class="em">${u[4]}</span></div><div class="tbody"><div class="lvl en" dir="ltr">UNIT ${UNITS.indexOf(u) + 1}</div><h2>${u[2]}: ${u[3]}</h2></div><div class="meta"><b>${dn}/${ls.length}</b></div></div>
+      <div class="lessonlist">
+      ${ls.map(l => {
         const open = lessonUnlocked(l.n), done = !!S.read[l.n];
         return `<a class="lrow ${done ? 'done' : ''} ${open ? '' : 'locked'}" ${open ? `href="#/lesson/${l.n}"` : ''}>
           <span class="lnum">${done ? (S.rev1 && S.rev1[l.n] ? '↻' : '✓') : l.n}</span>
           <span class="ltxt"><b>${esc(l.title)}</b><span class="muted">${l.words.length} كلمات · ${l.sents.length} جمل</span></span>
-          <span class="lgo">${done ? (S.rev1 && S.rev1[l.n] ? 'محتاج مراجعة' : 'مراجعة') : open ? 'ابدأ' : (l.n <= S1_RELEASED ? 'بعد الدرس ' + (l.n - 1) : 'قريب')}</span>
+          <span class="lgo">${done ? (S.rev1 && S.rev1[l.n] ? 'محتاج مراجعة' : 'مراجعة') : open ? 'ابدأ' : 'بعد الدرس ' + (l.n - 1)}</span>
         </a>`;
       }).join('')}
-    </div>
-  </section>`;
+      </div></section>`;
+  }).join('')}`;
+}
+
+function viewGlossary(app) {
+  const seen = new Set(); const rows = [];
+  for (const l of STAGE1) for (const w of l.words) { if (!seen.has(w)) { seen.add(w); rows.push([w, l.n]); } }
+  app.innerHTML = `
+  <a class="backlink" href="#/">→ الرئيسية</a>
+  <h1>قاموس الكلمات <span class="en">Glossary</span></h1>
+  <p class="muted">${rows.length} كلمة. دوس على السماعة تسمعها.</p>
+  <section class="card"><div class="glist">
+  ${rows.map(r => `<div class="grow"><span class="en gw">${esc(r[0])}</span><span class="gar">${esc(wAr(r[0]))}</span><span class="gn muted">درس ${r[1]}</span>${hasClip(wordClip(r[0])) ? spk(wordClip(r[0]), 'اسمع') : ''}</div>`).join('')}
+  </div></section>`;
+}
+
+function viewHowTo(app) {
+  app.innerHTML = `
+  <a class="backlink" href="#/">→ الرئيسية</a>
+  <h1>إزاي تستخدم الموقع</h1>
+  <section class="card"><ol class="howto">
+    <li>ابدأ بالحروف: كل حرف بيتسمع ويتشاف ويتكتب.</li>
+    <li>بعد ما تخلص 26 حرف، افتح كورس القراءة. كل درس فيه صوت، كلمات، جمل، إملاء وأسئلة.</li>
+    <li>دوس على 🔊 في أي مكان تسمع الصوت. دوس على الكلمة تسمعها وتشوف معناها.</li>
+    <li>من الدرس 5 فيه أسئلة صغيرة آخر الدرس. لو جبت 4 من 5 تكمل عادي، ولو أقل بنعيد اللي غلطت فيه بس.</li>
+    <li>الدروس مش بتتقفل عليك: لو الدرس محتاج مراجعة هتلاقي علامة ↻ وتكمل وترجعله بعدين.</li>
+    <li>المراجعة بترجعلك الحروف اللي بتغلط فيها بعد يوم وبعد أسبوع.</li>
+  </ol></section>`;
 }
 
 function viewLesson(app, n) {
@@ -437,6 +467,8 @@ function route() {
   if (parts[0] === 'review') return viewReview(app);
   if (parts[0] === 'me') return viewMe(app);
   if (parts[0] === 'reading') return viewReading(app);
+  if (parts[0] === 'glossary') return viewGlossary(app);
+  if (parts[0] === 'howto') return viewHowTo(app);
   if (parts[0] === 'lesson' && parts[1]) return viewLesson(app, parseInt(parts[1], 10));
   return viewHome(app);
 }
@@ -444,57 +476,48 @@ window.addEventListener('hashchange', route);
 
 /* ---------------- home ---------------- */
 function viewHome(app) {
-  const nx = nextLetter();
   const due = dueNow().length;
   const lvl = levelOf(S.xp);
+  const total = 26 + STAGE1.length;
+  const doneAll = doneCount() + readDone();
+  const pctAll = Math.round(doneAll / total * 100);
+  const nx = nextLetter();
+  const lettersPct = Math.round(doneCount() / 26 * 100);
+  const readPct = Math.round(readDone() / STAGE1.length * 100);
   const todayXp = (S.today && S.today.d === dayKey()) ? S.today.xp : 0;
-  const pct = Math.min(100, Math.round((todayXp / GOAL) * 100));
-  const firstTime = doneCount() === 0;
-
+  const gpct = Math.min(100, Math.round((todayXp / GOAL) * 100));
   app.innerHTML = `
   <section class="hero">
-    <div class="blob b1"></div><div class="blob b2"></div>
-    <div class="spread">
-      <div>
-        <h1>${firstTime ? 'أهلًا بيك يا زايد 👋' : 'كمّل من حيث ما وقفت'}</h1>
-        <div class="muted">${firstTime ? 'نبدأ من أول حرف، واحدة واحدة.' : 'فاضل ' + (26 - doneCount()) + ' حرف في الكورس'}</div>
-      </div>
-      <div class="ring" style="--p:${pct}"><span>${pct}%</span></div>
-    </div>
-    <div class="hero-actions">
-      <a class="btn" href="#/letter/${nx.id}">${firstTime ? 'نبدأ بالحرف ' : 'كمّل مع الحرف '}<span class="en">${nx.up}</span></a>
-      ${spk('ui_home_welcome', 'اسمع الترحيب')}
-    </div>
+    <div class="mascot"><img src="icon.svg" alt="" width="96" height="96"></div>
+    <h1>إنجليزي من الصفر</h1>
+    <p class="en sub-en" dir="ltr">English from zero</p>
+    <p>من أول حرف لحد ما تقرا جمل إنجليزي لوحدك. خطوة بخطوة، بالصوت والصورة.</p>
+    <div class="overall"><div class="spread"><b>تقدمك</b><span><bdi>${doneAll}</bdi> من <bdi>${total}</bdi> · <bdi>${pctAll}%</bdi></span></div><div class="bar"><i style="width:${pctAll}%"></i></div></div>
+    <div class="goalrow muted">🎯 هدف النهاردة: ${todayXp} من ${GOAL} نقطة (${gpct}%)</div>
   </section>
 
-  <section class="quick">
-    <a href="#/letters">🔤 الحروف<span class="muted">${doneCount()} من 26 خلصوا</span></a>
-    <a href="#/review">🔁 مراجعة<span class="muted">${due ? due + ' مستنيينك' : 'مفيش حاجة مستنية'}</span></a>
-    <a href="#/me">⭐ تقدمي<span class="muted">المستوى ${lvl} · ${S.xp} نقطة</span></a>
-    <a href="#/letter/${nx.id}">🎧 اسمع الحرف<span class="muted">صوت وصورة</span></a>
+  <section class="tracks">
+    <a class="card track" href="#/letters">
+      <div class="icon c-green"><span class="em">🔤</span></div>
+      <div class="tbody"><div class="lvl en" dir="ltr">LEVEL 1 · A – Z</div><h2>الحروف <span class="en" dir="ltr">Letters</span></h2><div class="sub">26 حرف: تسمع الصوت وتشوف الشكل وتكتب.</div></div>
+      <div class="meta"><b>${lettersPct}%</b><span class="sub">تقدم</span></div>
+    </a>
+    <a class="card track" href="#/reading">
+      <div class="icon c-blue"><span class="em">📖</span></div>
+      <div class="tbody"><div class="lvl en" dir="ltr">LEVEL 2 · READING</div><h2>القراءة <span class="en" dir="ltr">Reading</span></h2><div class="sub">الأصوات القصيرة، أول كلمات، وأول جمل. ${STAGE1.length} درس في 6 وحدات.</div></div>
+      <div class="meta"><b>${readPct}%</b><span class="sub">تقدم</span></div>
+    </a>
+    <div class="cta-row">
+      <a class="btn" href="#/lesson/${nextLesson()}">${readDone() ? 'كمّل الدرس ' + nextLesson() : 'ابدأ القراءة'}</a>
+      <a class="btn ghost" href="#/letter/${nx.id}">حرف <span class="en">${nx.up}</span></a>
+    </div>
+    <a class="card extra" href="#/review"><span class="icon c-green"><span class="em">🔁</span></span><span><h2>المراجعة</h2><p>${due ? due + ' حرف مستنيينك النهاردة' : 'الحروف اللي بتغلط فيها بترجعلك بعد يوم وبعد أسبوع'}</p></span></a>
+    <a class="card extra" href="#/glossary"><span class="icon c-blue"><span class="em">📚</span></span><span><h2>قاموس الكلمات</h2><p>كل الكلمات اللي اتعلمتها بمعناها وصوتها</p></span></a>
+    <a class="card extra" href="#/lesson/24"><span class="icon c-gold"><span class="em">📝</span></span><span><h2>اختبار المرحلة</h2><p>الدرس 24: مراجعة على كل اللي فات</p></span></a>
+    <a class="card extra" href="#/me"><span class="icon c-purple"><span class="em">⭐</span></span><span><h2>تقدمي</h2><p>المستوى ${lvl} · ${S.xp} نقطة · ${S.streak.n} يوم ورا بعض</p></span></a>
+    <a class="card extra" href="#/howto"><span class="icon c-gold"><span class="em">🎬</span></span><span><h2>إزاي تستخدم الموقع</h2><p>شرح سريع خطوة بخطوة</p></span></a>
   </section>
-
-  <section class="card readcard">
-    <div class="spread">
-      <div class="row"><b>كورس القراءة</b></div>
-      <div class="muted">${readDone()} من ${STAGE1.length} درس</div>
-    </div>
-    <p class="muted">بعد الحروف: أصوات الحروف القصيرة، وبعدها تقرا أول كلمات وجمل إنجليزي.</p>
-    <div class="bar"><i style="width:${Math.round(readDone() / STAGE1.length * 100)}%"></i></div>
-    <div class="btn-row">
-      <a class="btn" href="#/lesson/${nextLesson()}">${readDone() ? 'كمّل الدرس' : 'نبدأ الدرس الأول'}</a>
-      <a class="btn ghost" href="#/reading">كل الدروس</a>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="spread">
-      <div class="row"><b>هدف النهاردة</b>${spk('ui_home_goal', 'اسمع هدف النهاردة')}</div>
-      <div class="muted">🔥 ${S.streak.n} يوم ورا بعض</div>
-    </div>
-    <div class="bar"><i style="width:${pct}%"></i></div>
-    <p class="muted">${todayXp} من ${GOAL} نقطة · ${pct >= 100 ? 'وصلت هدف النهاردة، برافو عليك!' : 'عشر دقايق كل يوم كفاية.'}</p>
-  </section>`;
+  <p class="footer">دروس جديدة بتتضاف باستمرار 💚</p>`;
 }
 
 /* ---------------- letters ---------------- */

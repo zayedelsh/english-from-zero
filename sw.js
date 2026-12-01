@@ -1,5 +1,5 @@
 /* إنجليزي من الصفر — offline cache */
-const CACHE = 'efz-v28';
+const CACHE = 'efz-v29';
 const FILES = [
  "index.html",
  "app.js",
@@ -7,6 +7,11 @@ const FILES = [
  "stage1.js",
  "audio_ids.js",
  "style.css",
+ "theme.css",
+ "fonts/thmanyah-sans-Regular.woff2",
+ "fonts/thmanyah-sans-Medium.woff2",
+ "fonts/thmanyah-sans-Bold.woff2",
+ "fonts/thmanyah-sans-Black.woff2",
  "manifest.webmanifest",
  "icon-192.png",
  "icon-512.png",
