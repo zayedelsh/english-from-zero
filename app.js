@@ -169,6 +169,8 @@ function nextLesson() {
   return Math.min(S1_RELEASED, STAGE1.length);
 }
 const s1text = id => (typeof S1_TEXT !== 'undefined' && S1_TEXT[id]) || '';
+const wAr = w => (typeof WORD_AR !== 'undefined' && WORD_AR[w]) || '';
+const sAr = s => (typeof SENT_AR !== 'undefined' && SENT_AR[s]) || '';
 const wordClip = w => 'w_' + w;
 const sentClip = s => 's_' + s.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).join('_').slice(0, 40);
 
@@ -247,10 +249,11 @@ function viewLesson(app, n) {
       <section class="card">
         <div class="spread"><b>الكلمات</b>${spk('s1_l01_d1', 'اسمع الشرح')}</div>
         <p class="muted">دوس على أي كلمة تسمعها، وبعدها قولها معايا.</p>
+        ${n >= 21 ? '<p class="hint note">الكلمات دي للحفظ: احفظ شكلها ونطقها زي ما هي.</p>' : ''}
         <div class="wordgrid" dir="ltr">
           ${l.words.map(w => hasClip(wordClip(w))
-            ? `<button class="wordcard" type="button" data-clip="${wordClip(w)}"><span class="en">${esc(w)}</span><span class="spk-mini">🔊</span></button>`
-            : `<span class="wordcard off"><span class="en">${esc(w)}</span></span>`).join('')}
+            ? `<button class="wordcard" type="button" data-clip="${wordClip(w)}"><span class="en">${esc(w)}</span><span class="war">${esc(wAr(w))}</span><span class="spk-mini">🔊</span></button>`
+            : `<span class="wordcard off"><span class="en">${esc(w)}</span><span class="war">${esc(wAr(w))}</span></span>`).join('')}
         </div>
         <div class="btn-row"><button class="btn" id="go" type="button">كمّل</button></div>
       </section>`, 3);
@@ -258,7 +261,7 @@ function viewLesson(app, n) {
   }
 
   function endingDrill() {
-    const ALLW = Array.from(new Set(STAGE1.flatMap(x => x.words)));
+    const ALLW = Array.from(new Set(STAGE1.filter(x => x.n <= n).flatMap(x => x.words)));
     const rime = x => x.slice(-2).toLowerCase();
     const pairs = [];
     for (const a of l.words) for (const b of l.words) if (a !== b && rime(a) === rime(b)) pairs.push([a, b]);
@@ -284,18 +287,17 @@ function viewLesson(app, n) {
       const why = $('#why', app);
       why.className = 'why ' + (ok ? 'ok' : 'no');
       why.innerHTML = ok ? esc(s1text('s1_praise1')) : esc(s1text('s1_fix2')) + ` <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
-      if (ok) { right++; addXp(10, true); fx('right'); setTimeout(next, 900); }
+      if (ok) { right++; fx('right'); setTimeout(next, 900); }
       else { fx('wrong'); $('#keep', why).onclick = () => next(); }
     });
   }
 
   function sentence() {
-    const s = l.sents[0];
     app.innerHTML = shell(`
       <section class="card">
-        <div class="spread"><b>اقرا الجملة</b>${spk('s1_l01_d5', 'اسمع الشرح')}</div>
-        <p class="en sent">${esc(s)}</p>
-        <div class="btn-row">${spk(sentClip(s), 'اسمع الجملة')}<button class="btn" id="go" type="button">قرأتها</button></div>
+        <div class="spread"><b>اقرا الجمل</b>${spk('s1_l01_d5', 'اسمع الشرح')}</div>
+        ${l.sents.map(s => `<div class="sentrow"><div class="spread"><p class="en sent">${esc(s)}</p>${spk(sentClip(s), 'اسمع الجملة')}</div><p class="muted sar">${esc(sAr(s))}</p></div>`).join('')}
+        <div class="btn-row"><button class="btn" id="go" type="button">قرأتها</button></div>
       </section>`, 5);
     $('#go').onclick = () => { fx('tap'); next(); };
   }

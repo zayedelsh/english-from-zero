@@ -276,3 +276,5 @@ svg.writer{width:100%;max-width:280px;height:auto;display:block;margin:0 auto;ba
 .sent{font-size:22px;font-weight:700;text-align:center;margin:12px 0;direction:ltr}
 .dictinput{width:100%;font-size:22px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);margin-top:10px;text-align:center}
 .wordcard.off{cursor:default;opacity:.92}
+.war{display:block;font-size:13px;color:#5b7a74;margin-top:2px;direction:rtl}
+.sar{font-size:15px;margin:4px 0 10px}
