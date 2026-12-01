@@ -183,9 +183,9 @@ function viewReading(app) {
       ${STAGE1.map(l => {
         const open = lessonUnlocked(l.n), done = !!S.read[l.n];
         return `<a class="lrow ${done ? 'done' : ''} ${open ? '' : 'locked'}" ${open ? `href="#/lesson/${l.n}"` : ''}>
-          <span class="lnum">${done ? '✓' : l.n}</span>
+          <span class="lnum">${done ? (S.rev1 && S.rev1[l.n] ? '↻' : '✓') : l.n}</span>
           <span class="ltxt"><b>${esc(l.title)}</b><span class="muted">${l.words.length} كلمات · ${l.sents.length} جمل</span></span>
-          <span class="lgo">${done ? 'مراجعة' : open ? 'ابدأ' : (l.n <= S1_RELEASED ? 'بعد الدرس ' + (l.n - 1) : 'قريب')}</span>
+          <span class="lgo">${done ? (S.rev1 && S.rev1[l.n] ? 'محتاج مراجعة' : 'مراجعة') : open ? 'ابدأ' : (l.n <= S1_RELEASED ? 'بعد الدرس ' + (l.n - 1) : 'قريب')}</span>
         </a>`;
       }).join('')}
     </div>
@@ -245,7 +245,7 @@ function viewLesson(app, n) {
   function words() {
     app.innerHTML = shell(`
       <section class="card">
-        <div class="spread"><b>الكلمات</b>${spk(p + '_d1', 'اسمع الشرح')}</div>
+        <div class="spread"><b>الكلمات</b>${spk('s1_l01_d1', 'اسمع الشرح')}</div>
         <p class="muted">دوس على أي كلمة تسمعها، وبعدها قولها معايا.</p>
         <div class="wordgrid" dir="ltr">
           ${l.words.map(w => hasClip(wordClip(w))
@@ -272,7 +272,7 @@ function viewLesson(app, n) {
     const opts = shuffle([pick, ...others]);
     app.innerHTML = shell(`
       <section class="card">
-        <div class="spread"><b>اختار الكلمة اللي بتنتهي بنفس الصوت</b>${spk(p + '_d3', 'اسمع السؤال')}</div>
+        <div class="spread"><b>اختار الكلمة اللي بتنتهي بنفس الصوت</b>${spk('s1_l01_d3', 'اسمع السؤال')}</div>
         <div class="row">${spk(wordClip(target), 'اسمع الكلمة')}<b class="en">${esc(target)}</b></div>
         <div class="optlist" dir="ltr">${opts.map(o => `<button class="opt en" type="button" data-w="${esc(o)}">${esc(o)}</button>`).join('')}</div>
         <div class="why" id="why"></div>
@@ -293,7 +293,7 @@ function viewLesson(app, n) {
     const s = l.sents[0];
     app.innerHTML = shell(`
       <section class="card">
-        <div class="spread"><b>اقرا الجملة</b>${spk(p + '_d5', 'اسمع الشرح')}</div>
+        <div class="spread"><b>اقرا الجملة</b>${spk('s1_l01_d5', 'اسمع الشرح')}</div>
         <p class="en sent">${esc(s)}</p>
         <div class="btn-row">${spk(sentClip(s), 'اسمع الجملة')}<button class="btn" id="go" type="button">قرأتها</button></div>
       </section>`, 5);
@@ -319,7 +319,7 @@ function viewLesson(app, n) {
       why.innerHTML = ok
         ? esc(s1text('s1_praise2')) + ' <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>'
         : `${esc(s1text('s1_fix1'))} <b class="en">${esc(w)}</b> <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
-      if (ok) { right++; addXp(10, true); fx('right'); }
+      if (ok) { right++; fx('right'); }
       else fx('wrong');
       $('#keep', why).onclick = () => next();
     };
@@ -363,13 +363,21 @@ function viewLesson(app, n) {
     const o5 = shuffle([miss, ...distr(miss, 2)]);
     qs.push({ ask: 'اسمع الجملة، واختار الكلمة الناقصة', clip: sentClip(s), blank, opts: o5, ans: o5.indexOf(miss) });
 
-    let i = 0;
+    let i = 0, queue = qs.map((q, k) => k), missed = [], firstScore = null, round = 0;
+    const scored = n >= 5;
     const step2 = () => {
-      if (i >= qs.length) return doneScreen();
-      const q = qs[i];
+      if (i >= queue.length) {
+        if (round === 0) firstScore = queue.length - missed.length;
+        if (scored && round === 0 && firstScore < Math.min(4, qs.length) && missed.length) {
+          round = 1; queue = missed.slice(); missed = []; i = 0;
+          return step2();
+        }
+        return doneScreen(scored, firstScore, missed.length === 0, qs.length);
+      }
+      const q = qs[queue[i]];
       app.innerHTML = shell(`
         <section class="card">
-          <div class="spread"><b>سؤال ${i + 1} من ${qs.length}</b>${spk(q.clip, 'اسمع')}</div>
+          <div class="spread"><b>${round ? 'نعيد اللي غلطت فيه: ' : 'سؤال '}${i + 1} من ${queue.length}</b>${spk(q.clip, 'اسمع')}</div>
           <p>${esc(q.ask)}</p>
           ${q.blank ? `<p class="en sent">${esc(q.blank)}</p>` : ''}
           ${q.show ? `<div class="row"><b class="en">${esc(q.show)}</b></div>` : ''}
@@ -383,24 +391,27 @@ function viewLesson(app, n) {
         why.className = 'why ' + (ok ? 'ok' : 'no');
         why.innerHTML = (ok ? esc(s1text('s1_praise3')) : esc(s1text('s1_fix2'))) +
           ` <div class="why-row"><button class="btn small" id="keep" type="button">كمّل</button></div>`;
-        if (ok) { right++; addXp(10, true); fx('right'); } else fx('wrong');
+        if (ok) { right++; fx('right'); } else { fx('wrong'); missed.push(queue[i]); }
         $('#keep', why).onclick = () => { i++; step2(); };
       });
     };
     step2();
   }
 
-  function doneScreen() {
-    S.read[n] = Date.now();
+  function doneScreen(scored, first, allRight, total) {
+    const firstTime = !S.read[n];
+    if (!S.rev1) S.rev1 = {};
+    S.read[n] = S.read[n] || Date.now();
+    if (scored && !(first >= Math.min(4, total) || allRight)) S.rev1[n] = true; else delete S.rev1[n];
     save();
-    addXp(20, false);
+    if (firstTime) addXp(20, false);
     const nextN = n + 1;
     const canNext = nextN <= S1_RELEASED;
     app.innerHTML = `
       <a class="backlink" href="#/reading">→ كل الدروس</a>
       <section class="card finish">
         <div class="finish-emoji">🌟</div>
-        <p class="why ok">خلصت الدرس ${n}! ${right} إجابة صح.</p>
+        <p class="why ok">خلصت الدرس ${n}!${scored ? ' نتيجتك ' + Math.max(first, 0) + ' من ' + total + '.' : ''}</p>${scored && S.rev1 && S.rev1[n] ? '<p class="muted">الدرس ده محتاج مراجعة. تقدر تكمل وترجعله بعدين.</p>' : ''}
         <p class="muted">${esc(s1text(p + '_end'))}</p>
         <div class="btn-row">
           ${canNext ? `<a class="btn" href="#/lesson/${nextN}">الدرس اللي بعده</a>` : ''}
