@@ -1,5 +1,5 @@
 /* إنجليزي من الصفر — offline cache */
-const CACHE = 'efz-v27';
+const CACHE = 'efz-v28';
 const FILES = [
  "index.html",
  "app.js",
