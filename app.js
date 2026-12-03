@@ -172,6 +172,15 @@ const s1text = id => (typeof S1_TEXT !== 'undefined' && S1_TEXT[id]) || '';
 const wAr = w => (typeof WORD_AR !== 'undefined' && WORD_AR[w]) || '';
 const sAr = s => (typeof SENT_AR !== 'undefined' && SENT_AR[s]) || '';
 const wordClip = w => 'w_' + w;
+/* English rime: measured from the last vowel, with a silent final -e dropped and a doubled
+   final consonant collapsed. So leg/egg both give "eg", while the/he stay apart. */
+function rime(w) {
+  let s = String(w || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (s.length > 2 && /[^aeiou]e$/.test(s)) s = s.slice(0, -1);
+  const m = s.match(/[aeiouy][^aeiouy]*$/);
+  const r = m ? m[0] : s;
+  return r.replace(/([^aeiou])\1+$/, '$1');
+}
 const sentClip = s => 's_' + s.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).join('_').slice(0, 40);
 
 function viewReading(app) {
@@ -242,7 +251,7 @@ function viewLesson(app, n) {
     if (step === 0) return goal();
     if (step === 1) return sound();
     if (step === 2) return words();
-    if (step === 3) return endingDrill();
+    if (step === 3) return drillPossible() ? endingDrill() : next();
     if (step === 4) return sentence();
     if (step === 5) return dictation();
     return quiz();
@@ -290,9 +299,15 @@ function viewLesson(app, n) {
     $('#go').onclick = () => { fx('tap'); next(); };
   }
 
+  // the ending drill needs a rhyming pair plus two words that end differently; lesson 1 is all one family
+  function drillPossible() {
+    const ALLW = Array.from(new Set(STAGE1.filter(x => x.n <= n).flatMap(x => x.words)));
+    const t = l.words[0];
+    return ALLW.filter(w => w !== t && rime(w) !== rime(t)).length >= 2;
+  }
+
   function endingDrill() {
     const ALLW = Array.from(new Set(STAGE1.filter(x => x.n <= n).flatMap(x => x.words)));
-    const rime = x => x.slice(-2).toLowerCase();
     const pairs = [];
     for (const a of l.words) for (const b of l.words) if (a !== b && rime(a) === rime(b)) pairs.push([a, b]);
     let target, pick;
@@ -363,7 +378,6 @@ function viewLesson(app, n) {
     const qs = [];
     const w = l.words;
     const ALLW = Array.from(new Set(STAGE1.filter(x => x.n <= n).flatMap(x => x.words)));
-    const rime = x => x.slice(-2).toLowerCase();
     const first = x => x[0].toLowerCase();
     const distr = (target, n) => shuffle(ALLW.filter(x => x !== target && first(x) !== first(target))).slice(0, n);
     // 1-3: hear the word and pick it
@@ -382,18 +396,29 @@ function viewLesson(app, n) {
       qs.push({ ask: 'اختار الكلمة اللي بتنتهي بنفس الصوت', clip: wordClip(t2), show: t2, opts: o4, ans: o4.indexOf(same) });
     }
     // 5: gap fill in the lesson sentence
+    // the blank is the word that carries the lesson's sound, and no distractor can fill it:
+    // every option is another taught word, never in this sentence, with a different rime and first letter
     const s = l.sents[0];
     const sw = s.replace(/[.?!,]/g, '').trim().split(/\s+/);
-    let k = 0;
-    const STOP = ['the', 'a', 'an', 'my', 'i', 'is', 'it', 'and'];
+    const STOP = ['the', 'a', 'an', 'my', 'i', 'is', 'it', 'and', 'on', 'in', 'we', 'he'];
     const cand = sw.map((x, j) => j).filter(j => STOP.indexOf(sw[j].toLowerCase()) < 0);
     const pool = cand.length ? cand : sw.map((x, j) => j);
-    k = pool[0];
-    for (const j of pool) if (sw[j].length > sw[k].length) k = j;
+    const lfams = (l.fams || []).map(f => f.toLowerCase());
+    let k = pool.find(j => lfams.some(f => sw[j].toLowerCase().endsWith(f)));
+    if (k === undefined) { k = pool[0]; for (const j of pool) if (sw[j].length > sw[k].length) k = j; }
     const miss = sw[k];
     const blank = sw.map((x, j) => j === k ? '____' : x).join(' ') + '.';
-    const o5 = shuffle([miss, ...distr(miss, 2)]);
-    qs.push({ ask: 'اسمع الجملة، واختار الكلمة الناقصة', clip: sentClip(s), blank, opts: o5, ans: o5.indexOf(miss) });
+    const inSent = new Set(sw.map(x => x.toLowerCase()));
+    const d5 = shuffle(ALLW.filter(x => !inSent.has(x.toLowerCase()) && rime(x) !== rime(miss) && first(x) !== first(miss))).slice(0, 2);
+    if (d5.length < 2) {
+      // a lesson where every taught word shares one rime (lesson 1) still needs two options
+      for (const x of shuffle(ALLW.filter(x => !inSent.has(x.toLowerCase()) && first(x) !== first(miss)))) {
+        if (d5.length >= 2) break;
+        if (d5.indexOf(x) < 0) d5.push(x);
+      }
+    }
+    const o5 = shuffle([miss, ...d5]);
+    qs.push({ ask: 'اسمع الجملة، واختار الكلمة الناقصة', clip: sentClip(s), blank, hint: (typeof SENT_AR !== 'undefined' && SENT_AR[s]) || '', opts: o5, ans: o5.indexOf(miss) });
 
     let i = 0, queue = qs.map((q, k) => k), missed = [], firstScore = null, round = 0;
     const scored = n >= 5;
@@ -412,6 +437,7 @@ function viewLesson(app, n) {
           <div class="spread"><b>${round ? 'نعيد اللي غلطت فيه: ' : 'سؤال '}${i + 1} من ${queue.length}</b>${spk(q.clip, 'اسمع')}</div>
           <p>${esc(q.ask)}</p>
           ${q.blank ? `<p class="en sent">${esc(q.blank)}</p>` : ''}
+          ${q.hint ? `<p class="muted">${esc(q.hint)}</p>` : ''}
           ${q.show ? `<div class="row"><b class="en">${esc(q.show)}</b></div>` : ''}
           <div class="optlist" dir="ltr">${q.opts.map((o, k) => `<button class="opt en" type="button" data-k="${k}">${esc(o)}</button>`).join('')}</div>
           <div class="why" id="why"></div>
@@ -853,12 +879,13 @@ function mountQuiz(box, l, next) {
 
 function buildQuestions(l) {
   const qs = [];
-  // never offer an option identical to the right answer (e.g. C and K share /k/)
-  const seen = new Set([l.sound]);
+  // never offer an option that sounds identical to the right answer (C and K share /k/, E and I are both a short kasra)
+  const sk = x => String(x.sound || '').replace(/مرتخية/g, '').replace(/\s+/g, ' ').trim();
+  const seen = new Set([sk(l)]);
   const wrongSounds = [];
   for (const x of shuffle(others(l.id, 12))) {
-    if (seen.has(x.sound)) continue;
-    seen.add(x.sound);
+    if (seen.has(sk(x))) continue;
+    seen.add(sk(x));
     wrongSounds.push(x.sound);
     if (wrongSounds.length === 2) break;
   }
@@ -882,17 +909,17 @@ function buildQuestions(l) {
     why: 'أيوه، <span class="en">' + esc(l.word) + '</span> = ' + esc(l.wordAr) + '، و' + (endsWith ? 'آخر' : 'أول') + ' حرف فيها <span class="en">' + l.up + '</span> وصوته ' + esc(l.sound) + '.'
   });
 
-  const sameSound = new Set([l.sound]);
+  const sameSound = new Set([sk(l)]);
   const taughtIdx = LETTERS.findIndex(x => x.id === l.id);
-  const pickPool = shuffle(LETTERS.filter((x, i) => x.id !== l.id && !sameSound.has(x.sound) && (S.done[x.id] || i < taughtIdx)));
+  const pickPool = shuffle(LETTERS.filter((x, i) => x.id !== l.id && !sameSound.has(sk(x)) && (S.done[x.id] || i < taughtIdx)));
   const pick = shuffle([l, ...pickPool.slice(0, 2)]);
   qs.push({
-    text: 'اسمع الصوت واختار الحرف الصح.',
+    text: 'اسمع الكلمة واختار الحرف الصح.',
     clip: l.id + '_p',
     auto: true,
     opts: pick.map(x => '<span class="ltr"><span class="en">' + x.up + '</span> ' + x.low + '</span>'),
     ans: pick.indexOf(l),
-    why: 'الصوت ده بتاع حرف <span class="en">' + l.up + '</span> — ' + esc(l.sound) + '.'
+    why: (l.id === 'x' ? 'الكلمة دي بتنتهي بحرف ' : 'الكلمة دي بتبدأ بحرف ') + '<span class="en">' + l.up + '</span> — ' + esc(l.sound) + '.'
   });
   return qs;
 }
